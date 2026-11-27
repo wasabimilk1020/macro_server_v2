@@ -1,448 +1,393 @@
 {
-    "던전": [
-        {
-            "name": "사냥",
+    "던전": {
+        "사냥": {
             "x": 1142,
             "y": 375,
             "xRange": 10,
             "yRange": 10,
             "charging": 1
         },
-        {
-            "name": "격전의섬",
+        "격전의섬": {
             "x": 1142,
             "y": 510,
             "xRange": 10,
             "yRange": 10,
             "charging": 2
         },
-        {
-            "name": "파괴된성채",
+        "파괴된성채": {
             "x": 1142,
             "y": 510,
             "xRange": 10,
             "yRange": 10,
             "charging": 1
         },
-        {
-            "name": "크루마탑",
+        "크루마탑": {
             "x": 1141,
             "y": 565,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
         },
-        {
-            "name": "상아탑",
+        "상아탑": {
             "x": 665,
             "y": 675,
             "xRange": 10,
             "yRange": 10,
             "charging": 2
         },
-        {
-            "name": "안타라스",
+        "안타라스": {
             "x": 1141,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "이벤트던전",
+        "이벤트던전": {
             "x": 1045,
             "y": 510,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
         },
-        {
-            "name": "봉인사원",
+        "봉인사원": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
         },
-        {
-            "name": "카이트해적",
+        "카이트해적": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
         },
-        {
-            "name": "네뷸라이트",
+        "네뷸라이트": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
         },
-        {
-            "name": "회색제단",
+        "회색제단": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
         },
-        {
-            "name": "최후정원",
+        "최후정원": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
         },
-        {
-            "name": "케트라",
+        "케트라": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
         },
-        {
-            "name": "여명의사원",
+        "여명의사원": {
             "x": 1145,
             "y": 445,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
         },
-        {
-            "name": "운디네사원",
+        "운디네사원": {
             "x": 1145,
             "y": 510,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
         }
-    ],
-    "루틴": [
-        {
-            "name": "모닝",
+    },
+    "루틴": {
+        "모닝": {
             "x": 33,
             "y": 10,
             "xRange": 30,
             "yRange": 30,
             "charging": 4
         },
-        {
-            "name": "우편",
+        "우편": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "시즌패스",
+        "시즌패스": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 4
         },
-        {
-            "name": "아이템분해",
+        "아이템분해": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "스킬북분해",
+        "스킬북분해": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "아이템삭제",
+        "아이템삭제": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "일괄사용",
+        "일괄사용": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "사망체크",
+        "사망체크": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "이벤트상점",
+        "이벤트상점": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "아가시온",
+        "아가시온": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "신탁서",
+        "신탁서": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "제작",
+        "제작": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 2
         },
-        {
-            "name": "클래스합성",
+        "클래스합성": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 15
         },
-        {
-            "name": "아가합성",
+        "아가합성": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 15
         },
-        {
-            "name": "아인하사",
+        "아인하사": {
             "x": 10,
             "y": 10,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
         },
-        {
-            "name": "거래소",
+        "거래소": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "재등록",
+        "재등록": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "정산",
+        "정산": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "마력잉크",
+        "마력잉크": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "상자열기",
+        "상자열기": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "펫가호",
+        "펫가호": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "힐ON",
+        "힐ON": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "힐OFF",
+        "힐OFF": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         }
-    ],
-    "세팅": [
-        {
-            "name": "모두",
+    },
+    "세팅": {
+        "모두": {
             "x": 100,
             "y": 200,
             "xRange": 80,
             "yRange": 80,
             "charging": 0
         },
-        {
-            "name": "고급",
+        "고급": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "희귀",
+        "희귀": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "40M",
+        "40M": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "제한없음",
+        "제한없음": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "바람",
+        "바람": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "불",
+        "불": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "물",
+        "물": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "재시작",
+        "재시작": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "다이아",
+        "다이아": {
             "x": 15,
             "y": 25,
             "xRange": 40,
             "yRange": 40,
             "charging": 0
         },
-        {
-            "name": "게임실행",
+        "게임실행": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "파티해제",
+        "파티해제": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "귀환",
+        "귀환": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "파던입장",
+        "파던입장": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "창정렬",
+        "창정렬": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "CODE",
+        "CODE": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         },
-        {
-            "name": "실행광고",
+        "실행광고": {
             "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0
         }
-    ]
+    }
 }

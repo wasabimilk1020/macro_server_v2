@@ -75,7 +75,7 @@ class WebSocketServer:
       utils.logging.info(
             f"tab_contents 키 확인: {computer_id in main_window.tab.tab_contents}"
         )
-      main_window.tab.tab_contents[computer_id].tabTreeview_btn_img.setup_data(self.pcList, self.sio)  #버튼 클래스 pcList setup
+      main_window.tab.tab_contents[computer_id].setup_data(self.pcList, self.sio)  #TabContents pcList setup
       utils.logging.info("setup_data 완료")
       main_window.send_to_image.setup_data(self.sio)
       utils.logging.info("send_to_image setup_data 완료")
@@ -106,13 +106,13 @@ class WebSocketServer:
     #[log_message, id, flag]
     log_message=data[0]
     character_name=data[1]
-    flag=data[2]
+    stasut_msg=data[2]
     computer_id=self.sid_to_pc[sid]
     
     #현재 시간
     now = datetime.datetime.now()
     nowDatetime=now.strftime('%Y-%m-%d %H:%M')
-    self.signal_generator.log.emit(log_message,character_name, nowDatetime, flag, computer_id)
+    self.signal_generator.log.emit(log_message,character_name, nowDatetime, stasut_msg, computer_id)
 
   def stop_animation(self, sid, btn_name):
     button_name=btn_name
@@ -205,15 +205,15 @@ if __name__ == "__main__":
   sys.exit(app.exec_())
 
 
-
 #--해결해야 할 것들
 #1. gui와 서버를 확실히 분리하자
 #2. 나머지는 어떻게 할 지 생각해보자.
-#3. 클라이언트 접속은 탭에서 색으로 확인 할 수 있는대 가끔 접속은 됬는대 어카운트가 안오는 경우가 있음 어카운트 정보도 표시되게 만들자. 혹은 왜 안오는지 알아보자.
+#3. 클라이언트 접속은 탭에서 색으로 확인 할 수 있는대 가끔 접속은 됬는대 어카운트가 안오는 경우가 있음 어카운트 정보도 표시되게 만들자.
 #4. 애니메이션에 아직도 문제가 있내. 스케쥴로 우편 실행 될때 다 안되고 한군대만 효과가 나오네. 스케쥴 전부 그런가 우편만 그런가??
 #5. tabTreeview_btn에 tab_contents를 self로 보내는것 주석 처리로 완성해놨으니 주석 풀고 테스트. 문제가 show_context_menu때문에 안되는거였네...모든 클라에 어떻게 접근할까 이 방법 말고.
 #6. #4번과 연관된건대 애니메이션이 어떻게 시작하고 스탑되는지 살펴보자. 스케쥴 시 왜 하나만 애니메이션이 동작하는지 자체는 이해했음. 위젯을 하나만 전달해주고 있음.
 #7. #4, #6 스케쥴 테이블에서 list로 위젯을 보내는거까지는 맞는대. 이때 현재 send_command_to_client에서 인자로 list도 받게 하고 if문 분기를 하나더 만들어서 처리 할까
-#아니면 아예 스케쥴 command 함수를 따로 만드는가 나을까? send_scheduled_command_to_client 이런 식으로. 음..chatgpt읽어 보니까 이 방법이 나은것 같다.
+#아니면 아예 스케쥴 command 함수를 따로 만드는가 나을까? ssend_scheduled_command_to_client 이런 식으로. 음..chatgpt읽어 보니까 이 방법이 나은것 같다.
 #8. tabTreeview_btn_img.py를 없애고 TabContents 클래스로 통합시키자. 통합 시켰는대 코드가 크면 이걸 파일로 분리하자.
 #9. 현재 클라이언트로 emit을 각각의 함수내에서 하니까 어떤 함수에서 어떻게 emit되는지 찾아봐야 한다. emit 하는 함수를 하나로 통합하고 어떤 함수에서의 호출로 emit이 되는지도 표시되게하자.
+#10. send_to_image도 필요 없는듯. 전에는 이미지 클라이언트로 전송하고 했는대 깃허브 이용하면서 필요 없어짐.
