@@ -6,7 +6,7 @@
             "y": 375,
             "xRange": 10,
             "yRange": 10,
-            "charging": 0
+            "charging": 1
         },
         {
             "name": "격전의섬",
@@ -51,7 +51,7 @@
         {
             "name": "이벤트던전",
             "x": 1045,
-            "y": 655,
+            "y": 510,
             "xRange": 10,
             "yRange": 10,
             "charging": 0
