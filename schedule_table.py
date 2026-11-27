@@ -7,13 +7,13 @@ class SignalGenerator(QObject):
   user_signal_schedule_send_command_to_client = pyqtSignal(object)
   
 class ScheduleTable(QWidget):
-  def __init__(self,tab_tree_view):
+  def __init__(self,tab):
     super().__init__()
     self.tables=[]  #테이블 객체
-    self.tab_tree_view=tab_tree_view
+    self.tab=tab
     self.signal_generator = SignalGenerator()
-    for computer_id in self.tab_tree_view.tab_contents.keys():
-      self.signal_generator.user_signal_schedule_send_command_to_client.connect(self.tab_tree_view.tab_contents[computer_id].send_command_to_client)
+    for computer_id in self.tab.tab_contents.keys():
+      self.signal_generator.user_signal_schedule_send_command_to_client.connect(self.tab.tab_contents[computer_id].send_command_to_client)
     
     # 메인 레이아웃
     layout = QVBoxLayout()
@@ -45,7 +45,6 @@ class ScheduleTable(QWidget):
   def set_schedule_with_button(self, header_title):
     self.signal_generator.user_signal_schedule_send_command_to_client.emit(header_title)
 
-  #여기 for루프가 너무 많은대...??
   # 스케줄 설정 함수
   def setup_schedule(self, schedule_time, table_headers):
     for table_index, times in enumerate(schedule_time):
@@ -53,7 +52,7 @@ class ScheduleTable(QWidget):
       for idx, scheduled_time in enumerate(times):
         header_title = headers[idx].split()[-1]  # 현재 컬럼의 헤더 제목
         # 적어도 한 PC에 해당 버튼이 있으면 등록 (위젯은 저장하지 않음)
-        if any(header_title in tab.button_widgets for tab in self.tab_tree_view.tab_contents.values()):
+        if any(header_title in tab.button_widgets for tab in self.tab.tab_contents.values()):
           schedule.every().day.at(scheduled_time).do(self.set_schedule_with_button, header_title).tag('routine')
         else:
           print(f"스케줄 등록 제외: 없는 버튼 {header_title}")

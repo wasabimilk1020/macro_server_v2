@@ -420,7 +420,18 @@ class TabContents(QWidget):
     animation.start()
    
     self.animations[button_name] = animation # 애니메이션 저장
-    
+
+  def stop_animation(self,btn_name):
+    animation = self.animations.pop(btn_name, None)
+    if animation is not None:
+      animation.stop()
+      animation.deleteLater()
+
+    button = self.get_button_widget(btn_name)
+    if button is not None:
+      button.setStyleSheet("background-color: none;")
+      button.setEnabled(True)
+
   #트리뷰 Status and Log 초기화 핸들러
   def reset_status_and_log(self):
     for row_id in self.rowId.values():
@@ -563,18 +574,9 @@ class Tab(QWidget):
     else:
       if tab_index != -1:  # 유효한 인덱스라면
         self.tab_container.setTabIcon(tab_index, QIcon("./emoji/red_circle.png"))
-  
-  def stop_animation(self,btn_name,computer_id):
-    tab_content = self.tab_contents[computer_id]
-    animation = tab_content.animations.pop(btn_name, None)
-    if animation is not None:
-      animation.stop()
-      animation.deleteLater()
 
-    button = tab_content.get_button_widget(btn_name)
-    if button is not None:
-      button.setStyleSheet("background-color: none;")
-      button.setEnabled(True)
+  def stop_animation(self, btn_name, computer_id):
+    self.tab_contents[computer_id].stop_animation(btn_name)
 
   def image_layout(self, _character_name, time, image_path, computer_id):
     # 수직 레이아웃 생성
