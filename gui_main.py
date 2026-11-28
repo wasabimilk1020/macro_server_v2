@@ -39,13 +39,13 @@ class MainWindow(QMainWindow):
     self.main_bottom_left_groupBox.setLayout(self.schedule_layout)
     self.main_bottom_hbox.addWidget(self.main_bottom_left_groupBox)
 
-    #이미지 전송
-    self.main_bottom_right_groupBox = QGroupBox("Image Transfer")
-    self.send_to_image = ImageAttachApp()
-    self.send_to_image_layout = QHBoxLayout()
-    self.send_to_image_layout.addWidget(self.send_to_image)
-    self.main_bottom_right_groupBox.setLayout(self.send_to_image_layout)
-    self.main_bottom_hbox.addWidget(self.main_bottom_right_groupBox)
+    # #이미지 전송
+    # self.main_bottom_right_groupBox = QGroupBox("Image Transfer")
+    # self.send_to_image = ImageAttachApp()
+    # self.send_to_image_layout = QHBoxLayout()
+    # self.send_to_image_layout.addWidget(self.send_to_image)
+    # self.main_bottom_right_groupBox.setLayout(self.send_to_image_layout)
+    # self.main_bottom_hbox.addWidget(self.main_bottom_right_groupBox)
     
 #---main_vbox 세팅
     self.main_widget = QWidget()

@@ -198,8 +198,6 @@ class TabContents(QWidget):
     self.header_item.setText(row,message)
     self.header_item.setTextAlignment(row,Qt.AlignHCenter)
 
-  
-
   def checkStatusRun(self, checked):
     button_name="status_check_button"
     client_tag= f"chkStatusSchedule_{self.tab_name}"
@@ -244,7 +242,7 @@ class TabContents(QWidget):
         self.sio.emit('button_schedule', {"status_check_button":[1,1,1,1,1],"character_list":{}}, to=sid)
         self.signal_generator.user_signal_start_animation.emit(button_name)  #(button_name="OFF")
 
-  def load_buttons(self):
+  def load_buttons(self): #json으로 저장 되어 있는 버튼 로드.
     try:
       button_data = utils.load_button_json(f"./json_files/PC_buttons/{self.tab_name}_btn.json")
     except FileNotFoundError:
@@ -267,6 +265,7 @@ class TabContents(QWidget):
     self.create_button(self.routine_grid_layout, button_data.get("루틴", {}))
     self.create_button(self.setting_grid_layout, button_data.get("세팅", {}))
 
+    # 위에서 저장해 두었던 running_buttons의 버튼이름으로 애니메이션 다시 시작.
     for name in running_buttons:
       if name in self.button_widgets:
         self.start_animation(name)
@@ -345,6 +344,7 @@ class TabContents(QWidget):
       return
     else:
       emit_data=self.generate_button_data(btn_name)
+
 
       if emit_data is not None:
         if self.pcList is not None and self.sio is not None:
@@ -431,6 +431,10 @@ class TabContents(QWidget):
     if button is not None:
       button.setStyleSheet("background-color: none;")
       button.setEnabled(True)
+
+  def stop_all_animations(self):
+    for btn_name in list(self.animations):
+      self.stop_animation(btn_name)
 
   #트리뷰 Status and Log 초기화 핸들러
   def reset_status_and_log(self):
@@ -574,9 +578,12 @@ class Tab(QWidget):
     else:
       if tab_index != -1:  # 유효한 인덱스라면
         self.tab_container.setTabIcon(tab_index, QIcon("./emoji/red_circle.png"))
-
+  
   def stop_animation(self, btn_name, computer_id):
     self.tab_contents[computer_id].stop_animation(btn_name)
+
+  def stop_all_animations(self, computer_id):
+    self.tab_contents[computer_id].stop_all_animations()
 
   def image_layout(self, _character_name, time, image_path, computer_id):
     # 수직 레이아웃 생성
