@@ -27,7 +27,7 @@ class WebSocketServer:
   def __init__(self, host='127.0.0.1', port=4000, main_window=None):
     self.host=host
     self.port=port
-    self.sio = Server(async_mode='gevent')
+    self.sio = Server(async_mode='gevent', ping_interval=10, ping_timeout=20)
     socketApp = WSGIApp(self.sio)
     self.server = pywsgi.WSGIServer((self.host, self.port), socketApp)
     self.pcList = {}  # 클라이언트 리스트 {"PC01": sid}
@@ -50,7 +50,6 @@ class WebSocketServer:
     # 이벤트 핸들러 등록
     self.sio.on('connect', self.connect)
     self.sio.on('disconnect', self.disconnect)
-    self.sio.on('ping', self.handle_ping)
     self.sio.on("revAccount", self.revAccount)
     self.sio.on("logEvent", self.logEvent)
     self.sio.on("task_finished", self.task_finished)
@@ -91,10 +90,6 @@ class WebSocketServer:
     computer_id=self.sid_to_pc[sid]
     self.signal_generator.user_signal_client_status_label.emit("OFF",computer_id)
     self.signal_generator.user_signal_stop_all_animation.emit(computer_id)
-
-  def handle_ping(self, sid, data):
-    current_time = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    self.sio.emit('pong', {"time": f"{current_time}"}, to=sid)
   
   #Set Account 버튼으로 캐릭터리스트를 갱신함
   def revAccount(self, sid, data):
