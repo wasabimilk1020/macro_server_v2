@@ -2,7 +2,7 @@ from PyQt5.QtWidgets import (
   QApplication, QWidget, QLabel, QVBoxLayout, QHBoxLayout, QTreeWidget,
   QTreeWidgetItem, QTabWidget, QTabBar, QHeaderView, QMenu, QPushButton,
   QMainWindow, QGroupBox, QLineEdit, QGridLayout, QSpinBox, QSizePolicy,
-  QMessageBox
+  QMessageBox, QButtonGroup
 )
 from PyQt5.QtCore import Qt, QVariantAnimation, QTimer, QObject, pyqtSignal
 from PyQt5.QtGui import QColor, QPixmap, QIcon, QMovie, QStandardItemModel
@@ -271,37 +271,115 @@ class TabContents(QWidget):
         self.start_animation(name)
  
   def create_button(self, grid_layout, button_configs):
-      # button_configs = {버튼이름: {버튼속성}}
-      while grid_layout.count():  # GridLayout의 모든 위젯 제거
-          item = grid_layout.takeAt(0)
-          widget = item.widget()
-          if widget:
-              widget.deleteLater()  # 위젯 메모리에서 삭제
+    while grid_layout.count():
+      item = grid_layout.takeAt(0)
+      widget = item.widget()
+      if widget:
+        widget.deleteLater()
 
-      for i, button_name in enumerate(button_configs):
-        
-        #버튼 위젯 생성 및 그리드 레이아웃에 배치
-        qpush_btn = QPushButton(button_name)
-        self.button_widgets[button_name] = qpush_btn
-        row = i // 6
-        col = i % 6
-        grid_layout.addWidget(qpush_btn, row, col)
-  
-        # 컨텍스트 메뉴 활성화 (우클릭 이벤트)
-        qpush_btn.setContextMenuPolicy(Qt.CustomContextMenu)
-        qpush_btn.customContextMenuRequested.connect(self.show_context_menu)
-        # qpush_btn.customContextMenuRequested.connect(self.parent_tab.show_context_menu)
-  
-        #버튼 클릭 시 동작
-        qpush_btn.clicked.connect(
+    created = set()
+    i = 0
+
+    for button_name in button_configs:
+      if button_name in created:
+        continue
+
+      name = None
+
+      if button_name.endswith("ON"):
+        name = button_name[:-2]
+      elif button_name.endswith("OFF"):
+        name = button_name[:-3]
+
+      if name and (
+        name + "ON" in button_configs
+        and name + "OFF" in button_configs
+      ):
+        on_name = name + "ON"
+        off_name = name + "OFF"
+
+        widget = self.create_on_off_button(
+          name, on_name, off_name
+        )
+
+        created.update([on_name, off_name])
+
+      else:
+        widget = QPushButton(button_name)
+        self.button_widgets[button_name] = widget
+
+        widget.setContextMenuPolicy(Qt.CustomContextMenu)
+        widget.customContextMenuRequested.connect(
+          self.show_context_menu
+        )
+
+        widget.clicked.connect(
           lambda checked=False, name=button_name:
             self.send_command_to_client(name)
         )
 
+      grid_layout.addWidget(widget, i // 6, i % 6)
+      i += 1
+
+  def create_on_off_button(self, name, on_name, off_name):
+    widget = QWidget()
+    layout = QHBoxLayout(widget)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(0)
+
+    command_btn = QPushButton(name)
+    on_btn = QPushButton("ON")
+    off_btn = QPushButton("OFF")
+
+    on_btn.setCheckable(True)
+    off_btn.setCheckable(True)
+
+    group = QButtonGroup(widget)
+    group.addButton(on_btn)
+    group.addButton(off_btn)
+    group.setExclusive(True)
+
+    on_btn.setFixedWidth(30)
+    off_btn.setFixedWidth(30)
+    on_btn.setChecked(True)
+
+    command_btn.setProperty("command_name", on_name)
+
+    on_btn.toggled.connect(
+      lambda checked: command_btn.setProperty(
+        "command_name", on_name if checked else off_name
+      )
+    )
+
+    command_btn.clicked.connect(
+      lambda: self.send_command_to_client(
+        command_btn.property("command_name")
+      )
+    )
+
+    command_btn.setContextMenuPolicy(Qt.CustomContextMenu)
+    command_btn.customContextMenuRequested.connect(
+      self.show_context_menu
+    )
+
+    self.button_widgets[on_name] = command_btn
+    self.button_widgets[off_name] = command_btn
+
+    layout.addWidget(command_btn)
+    layout.addWidget(on_btn)
+    layout.addWidget(off_btn)
+
+    return widget
+  
   #왼쪽 버튼 클릭 시 이벤트 핸들러  
   def send_command_to_client(self, btn_name):
     if btn_name not in self.button_widgets:
       print(f"{self.tab_name}: 없는 버튼 {btn_name}")
+      return
+  
+    widget = self.button_widgets[btn_name]
+  
+    if widget.property("command_name") is not None and not widget.isEnabled():
       return
     #이게 현재는 재시작 윈도우즈 스케쥴러에 예약하는거네
     #이것도 시간 설정을 하드 코딩 하지 말고 gui에서 예약 할 수 있게 바꿔야 하는대...
@@ -462,7 +540,10 @@ class TabContents(QWidget):
     clicked_button = self.sender()  # 이벤트를 보낸 버튼
     if not clicked_button:  
         return
-    button_name=clicked_button.text()
+    button_name = (
+      clicked_button.property("command_name")
+      or clicked_button.text()
+    )
     
     # QMenu 생성
     menu = QMenu(self)
