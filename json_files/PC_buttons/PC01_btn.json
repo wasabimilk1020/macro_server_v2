@@ -253,35 +253,21 @@
             "xRange": 0,
             "yRange": 0,
             "charging": 0
-        },
-        "힐ON": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
-        "힐OFF": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
         }
     },
     "세팅": {
-        "모두": {
-            "x": 100,
-            "y": 200,
-            "xRange": 80,
-            "yRange": 80,
+        "일반분해ON": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
             "charging": 0
         },
-        "고급": {
-            "x": 15,
-            "y": 25,
-            "xRange": 40,
-            "yRange": 40,
+        "일반분해OFF": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
             "charging": 0
         },
         "희귀": {
@@ -319,6 +305,20 @@
             "yRange": 40,
             "charging": 0
         },
+        "고급분해ON": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "고급분해OFF": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
         "물": {
             "x": 15,
             "y": 25,
@@ -348,6 +348,20 @@
             "charging": 0
         },
         "파티해제": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "힐ON": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "힐OFF": {
             "x": 0,
             "y": 0,
             "xRange": 0,
@@ -388,6 +402,6 @@
             "xRange": 0,
             "yRange": 0,
             "charging": 0
-        }
+        }    
     }
 }

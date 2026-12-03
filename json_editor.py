@@ -64,12 +64,23 @@ class JsonEditor(QWidget):
       group_layout.addWidget(table)
 
       btn_layout = QHBoxLayout()
+
       add_button = QPushButton("Add Row")
       add_button.clicked.connect(lambda _, c=category, t=tab_name: self.add_row(t, c))
+
       delete_button = QPushButton("Delete Row")
       delete_button.clicked.connect(lambda _, c=category, t=tab_name: self.delete_row(t, c))
+
+      up_button = QPushButton("Up")
+      up_button.clicked.connect(lambda _, c=category, t=tab_name: self.move_row(t, c, -1))
+
+      down_button = QPushButton("Down")
+      down_button.clicked.connect(lambda _, c=category, t=tab_name: self.move_row(t, c, 1))
+
       btn_layout.addWidget(add_button)
       btn_layout.addWidget(delete_button)
+      btn_layout.addWidget(up_button)
+      btn_layout.addWidget(down_button)
       group_layout.addLayout(btn_layout)
 
       group_box.setLayout(group_layout)
@@ -106,6 +117,29 @@ class JsonEditor(QWidget):
     current_row = table.currentRow()
     if current_row != -1:
       table.removeRow(current_row)
+
+  def move_row(self, tab_name, category, direction):
+    table = self.tables[(tab_name, category)]
+    row = table.currentRow()
+    target_row = row + direction
+
+    if row < 0 or not 0 <= target_row < table.rowCount():
+      return
+
+    column = table.currentColumn()
+
+    for col in range(table.columnCount()):
+      item = table.takeItem(row, col)
+      target_item = table.takeItem(target_row, col)
+
+      if target_item is not None:
+        table.setItem(row, col, target_item)
+
+      if item is not None:
+        table.setItem(target_row, col, item)
+
+    table.setCurrentCell(target_row, column)
+    self.on_cell_changed()
 
   def update_tab_buttons(self, target_tab_name):
     """특정 탭의 버튼 레이아웃을 업데이트."""
