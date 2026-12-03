@@ -14,6 +14,8 @@ class JsonEditor(QWidget):
     self.json_file = f"./json_files/PC_buttons/{tab_name}_btn.json"
     self.tables = {}  # 각 카테고리 테이블
     self.json_editor_layout = QVBoxLayout()
+    self.table_layout = QVBoxLayout()
+    self.json_editor_layout.addLayout(self.table_layout)
 
     # 초기화: 모든 탭 생성
     self.setup_tabs()
@@ -22,7 +24,14 @@ class JsonEditor(QWidget):
     self.save_button = QPushButton("Save Changes")
     self.save_button.setStyleSheet("background-color: green;")
     self.save_button.clicked.connect(self.save_json)  # 현재 탭만 저장
-    self.json_editor_layout.addWidget(self.save_button)
+    self.save_all_button = QPushButton("Save All Tabs")
+    self.save_all_button.setStyleSheet("background-color: green;")
+    self.save_all_button.clicked.connect(lambda checked=False: self.save_json(all_tabs=True))
+
+    save_layout = QHBoxLayout()
+    save_layout.addWidget(self.save_button)
+    save_layout.addWidget(self.save_all_button)
+    self.json_editor_layout.addLayout(save_layout)
     self.setLayout(self.json_editor_layout)
         
     # # 탭 변경 시그널 연결
@@ -42,8 +51,6 @@ class JsonEditor(QWidget):
 
   def create_table(self, tab_name, tab_data):
     """JSON 데이터를 기반으로 탭 생성."""
-    table_layout = QVBoxLayout()
-
     for category, items in tab_data.items():
       group_box = QGroupBox(category)
       group_layout = QVBoxLayout()
@@ -64,19 +71,14 @@ class JsonEditor(QWidget):
       group_layout.addWidget(table)
 
       btn_layout = QHBoxLayout()
-
       add_button = QPushButton("Add Row")
       add_button.clicked.connect(lambda _, c=category, t=tab_name: self.add_row(t, c))
-
       delete_button = QPushButton("Delete Row")
       delete_button.clicked.connect(lambda _, c=category, t=tab_name: self.delete_row(t, c))
-
       up_button = QPushButton("Up")
       up_button.clicked.connect(lambda _, c=category, t=tab_name: self.move_row(t, c, -1))
-
       down_button = QPushButton("Down")
       down_button.clicked.connect(lambda _, c=category, t=tab_name: self.move_row(t, c, 1))
-
       btn_layout.addWidget(add_button)
       btn_layout.addWidget(delete_button)
       btn_layout.addWidget(up_button)
@@ -84,15 +86,29 @@ class JsonEditor(QWidget):
       group_layout.addLayout(btn_layout)
 
       group_box.setLayout(group_layout)
-      table_layout.addWidget(group_box)
+      self.table_layout.addWidget(group_box)
 
       # table.cellChanged.connect(self.on_cell_changed)
       table.itemChanged.connect(self.on_cell_changed)
             
-    self.json_editor_layout.addLayout(table_layout)
+  def reload_tables(self, tab_data):
+    while self.table_layout.count():
+      item = self.table_layout.takeAt(0)
+      widget = item.widget()
+      if widget is not None:
+        widget.hide()
+        widget.deleteLater()
+
+    self.tables.clear()
+    self.create_table(self.tab_name, tab_data)
+    self.set_save_button_color("green")
+
+  def set_save_button_color(self, color):
+    self.save_button.setStyleSheet(f"background-color: {color};")
+    self.save_all_button.setStyleSheet(f"background-color: {color};")
 
   def on_cell_changed(self):
-    self.save_button.setStyleSheet("background-color: red;")
+    self.set_save_button_color("red")
 
   def populate_table(self, table, items):
     """테이블 데이터 채우기."""
@@ -105,13 +121,13 @@ class JsonEditor(QWidget):
       table.setItem(row, 5, QTableWidgetItem(str(item.get("charging", 0))))
 
   def add_row(self, tab_name, category):
-    self.save_button.setStyleSheet("background-color: red;")
+    self.on_cell_changed()
     """새 행 추가."""
     table = self.tables[(tab_name, category)]
     table.insertRow(table.rowCount())
 
   def delete_row(self, tab_name, category):
-    self.save_button.setStyleSheet("background-color: red;")
+    self.on_cell_changed()
     """선택된 행 삭제."""
     table = self.tables[(tab_name, category)]
     current_row = table.currentRow()
@@ -127,14 +143,12 @@ class JsonEditor(QWidget):
       return
 
     column = table.currentColumn()
-
     for col in range(table.columnCount()):
       item = table.takeItem(row, col)
       target_item = table.takeItem(target_row, col)
 
       if target_item is not None:
         table.setItem(row, col, target_item)
-
       if item is not None:
         table.setItem(target_row, col, item)
 
@@ -150,9 +164,8 @@ class JsonEditor(QWidget):
     else:
       print(f"Tab {target_tab_name} does not exist.")
 
-  def save_json(self):
-    """특정 탭의 JSON 데이터를 저장."""
-    json_file = self.json_file
+  def save_json(self, all_tabs=False):
+    """현재 탭 또는 전체 탭의 JSON 데이터를 저장."""
     data_to_save = {}
     seen_names = set()
     try:
@@ -178,16 +191,43 @@ class JsonEditor(QWidget):
       QMessageBox.warning(self, "JSON 저장 오류", str(e))
       return
 
-    try:
-      utils.write_json(json_file, data_to_save)
-    except FileNotFoundError:
-      print(f"{self.tab_name} JSON 파일이 없음")
-      return
+    if all_tabs:
+      if not data_to_save:
+        QMessageBox.warning(self, "JSON 저장 오류", "복사할 버튼 그룹이 없습니다.")
+        return
 
-    # with open(json_file, "w", encoding="utf-8") as f:
-    #     json.dump(data_to_save, f, indent=4, ensure_ascii=False)
-    print(f"JSON file for tab {self.tab_name} saved successfully!")
-        
-    self.save_button.setStyleSheet("background-color: green;")
-    # 저장 후 버튼 업데이트
-    self.update_tab_buttons(self.tab_name)
+      reply = QMessageBox.question(
+        self, "전체 탭 저장",
+        f"{self.tab_name}의 버튼 설정을 모든 탭에 복사하시겠습니까?\n"
+        "다른 탭의 개별 설정과 저장하지 않은 변경 사항도 덮어씁니다.",
+        QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+      )
+      if reply != QMessageBox.Yes:
+        return
+
+      targets = list(self.tab_content.tab_contents.values())
+    else:
+      targets = [self.tab_content]
+
+    failed = []
+    for tab in targets:
+      editor = tab.json_editor
+      try:
+        utils.write_json(editor.json_file, data_to_save)
+      except OSError as e:
+        failed.append(f"{editor.tab_name}: {e}")
+        continue
+
+      if editor is not self:
+        editor.reload_tables(data_to_save)
+      else:
+        self.set_save_button_color("green")
+
+      print(f"JSON file for tab {editor.tab_name} saved successfully!")
+      editor.update_tab_buttons(editor.tab_name)
+
+    if failed:
+      QMessageBox.warning(
+        self, "JSON 저장 오류",
+        "다음 탭을 저장하지 못했습니다.\n" + "\n".join(failed)
+      )
