@@ -72,38 +72,34 @@ class TabContents(QWidget):
     
   # QTreeWidget 생성
     self.tree_widget = QTreeWidget()
-    self.tree_widget.setColumnCount(5)
-    self.tree_widget.setHeaderLabels(["", "Name", "Status", "Log", "다이아"])
+    self.tree_widget.setMaximumHeight(180)
+    self.tree_widget.setColumnCount(4)
+    self.tree_widget.setHeaderLabels(["", "Name", "Status", "Log"])
     self.tree_widget.setAlternatingRowColors(True)
     
     # 컬럼별 폭 수동 설정
     self.tree_widget.header().setSectionResizeMode(0, QHeaderView.Fixed)  # 첫 번째 컬럼 고정
-    self.tree_widget.header().resizeSection(0, 45)  # 첫 번째 컬럼 폭
-    self.tree_widget.header().resizeSection(1, 155)  # 두 번째 컬럼 폭
-    self.tree_widget.header().resizeSection(2, 140)  # 세 번째 컬럼 폭
-    self.tree_widget.header().resizeSection(3, 200)  # 네 번째 컬럼 폭
-    self.tree_widget.header().resizeSection(4, 75)  # 다섯 번째 컬럼 폭
+    self.tree_widget.header().resizeSection(0, 40)
+    self.tree_widget.header().resizeSection(1, 120)
+    self.tree_widget.header().resizeSection(2, 115)
+    self.tree_widget.header().resizeSection(3, 170)
     # 체크박스 상태 변경 이벤트 연결
     self.tree_widget.itemChanged.connect(self.on_check_allOrnot)
-
-  # 합산 결과 표시 라벨
-    self.sum_label = QLabel("다이아 합계: 0")
-    self.sum_label.setAlignment(Qt.AlignRight)
     
   # 버튼 및 이미지 레이아웃
     self.setup_buttons()
     self.json_editor = JsonEditor(self.tab_name, self.tab_container, self)
+    self.json_editor.setFixedWidth(350)
 
   # 레이아웃 설정
     #탭 영역은 왼쪽 트리뷰+버튼과 오른쪽 json_editor로 나뉘어짐
     self.tab_layout = QHBoxLayout()
     self.left_tab_layout = QVBoxLayout()  #트리뷰, sum_label, 버튼(안에 이미지 레이아웃)
     self.left_tab_layout.addWidget(self.tree_widget)
-    self.left_tab_layout.addWidget(self.sum_label)
     self.left_tab_layout.addWidget(self.button_panel)
     #이 레프트 탭 레이아웃도 어떤 클래스로 감싸서 하나의 위젯으로 만들 수 있을 것 같은데...
-    self.tab_layout.addLayout(self.left_tab_layout)
-    self.tab_layout.addWidget(self.json_editor)
+    self.tab_layout.addLayout(self.left_tab_layout, 1)
+    self.tab_layout.addWidget(self.json_editor, 0)
       
     self.setLayout(self.tab_layout)
 
@@ -271,6 +267,9 @@ class TabContents(QWidget):
         self.start_animation(name)
  
   def create_button(self, grid_layout, button_configs):
+    grid_layout.setSpacing(3)
+    grid_layout.setContentsMargins(5, 5, 5, 5)
+
     while grid_layout.count():
       item = grid_layout.takeAt(0)
       widget = item.widget()
@@ -306,6 +305,8 @@ class TabContents(QWidget):
 
       else:
         widget = QPushButton(button_name)
+        widget.setMinimumWidth(80)
+        widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.button_widgets[button_name] = widget
 
         widget.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -376,9 +377,9 @@ class TabContents(QWidget):
     if btn_name not in self.button_widgets:
       print(f"{self.tab_name}: 없는 버튼 {btn_name}")
       return
-  
+
     widget = self.button_widgets[btn_name]
-  
+
     if widget.property("command_name") is not None and not widget.isEnabled():
       return
     #이게 현재는 재시작 윈도우즈 스케쥴러에 예약하는거네
@@ -578,6 +579,18 @@ class Tab(QWidget):
     # --- 탭 추가 ---
     self.tab_contents = {}  # 탭 객체 딕트 {"PC01":탭 객체}
     self.create_tabs(tab_count, self.tab_container)
+
+    # JSON Editor 표시/숨기기
+    self.json_toggle_btn = QPushButton("JSON Editor")
+    self.json_toggle_btn.setCheckable(True)
+    self.json_toggle_btn.toggled.connect(self.toggle_json_editor)
+
+    self.tab_container.setCornerWidget(
+      self.json_toggle_btn, Qt.TopRightCorner
+    )
+
+    self.toggle_json_editor(False)
+
     self.tab_layout.addWidget(self.tab_container)
     self.setLayout(self.tab_layout)
     self.image_widgets={}
@@ -702,48 +715,8 @@ class Tab(QWidget):
 
         self.tab_contents[computer_id].image_main_layout.addLayout(image_vertical_box)
 
-  def diamond_update_sum(self, data, computer_id, name):
-    """다이아 컬럼의 숫자 합계 업데이트"""
-    diamond=data
-    PC_id=computer_id
-    character_name=name
-    
-    self.tab_contents[PC_id].rowId[character_name].setText(4,diamond)
-    total = 0
-    for i in range(1, self.tab_contents[PC_id].tree_widget.topLevelItemCount()):
-      item = self.tab_contents[PC_id].tree_widget.topLevelItem(i)
-      try:
-        total += int(item.text(4))
-      except ValueError:
-        pass  # 숫자가 아니면 무시
-    self.tab_contents[PC_id].sum_label.setText(f"다이아 합계: {total}")
-
-  # #---컨텍스트 메뉴 (버튼 오른쪽 클릭 메뉴 및 동작)
-  #   def show_context_menu(self, position):
-  #     clicked_button = self.sender()  # 이벤트를 보낸 버튼
-  #     if not clicked_button:  
-  #         return
-  #     button_name=clicked_button.text()
-      
-  #     # QMenu 생성
-  #     menu = QMenu(self)
-  #     # 메뉴 항목 추가
-  #     action1 = menu.addAction(f"{button_name} 실행")
-  
-  #     # 클릭된 버튼의 위치를 전역 좌표로 변환
-  #     global_position = clicked_button.mapToGlobal(position)  #오른쪽 클릭 했을 때 메뉴가 나오는 마우스 좌표
-  
-  #     # 메뉴 실행
-  #     action = menu.exec_(global_position)
-  
-  #     # 선택된 항목 확인
-  #     if action == action1:
-  #       for computer_id in self.tab_contents.keys():
-  #         if button_name == "OFF":
-  #           self.tab_contents[computer_id].checkStatusRun(True)
-  #         elif button_name =="ON":
-  #           self.tab_contents[computer_id].checkStatusRun(False)
-  #         else:
-  #           self.tab_contents[computer_id].send_command_to_client(button_name) 
+  def toggle_json_editor(self, checked):
+    for tab_content in self.tab_contents.values():
+      tab_content.json_editor.setVisible(checked)
 
 

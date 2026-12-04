@@ -3,15 +3,18 @@ from PyQt5.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QHBoxLayout,
 from PyQt5.QtCore import Qt,QTimer
 import tab
 import schedule_table
-from send_to_image import ImageAttachApp
 from json_editor import JsonEditor
 from schedule_manager import Scheduler
+from diamond_status import DiamondStatus
+from PyQt5.QtWidgets import QTabWidget
+from execution_history import ExecutionHistory
 
 class MainWindow(QMainWindow):
   def __init__(self):
     super().__init__()
     self.setWindowTitle("Lineage2M")
     self.setGeometry(1920, 800, 960, 1080)
+    self.setFixedWidth(960)
     self.cleanup=None
     Scheduler()  #스케쥴러 실행 (이건 또 왜 여기서 호출할까??)
 
@@ -37,15 +40,24 @@ class MainWindow(QMainWindow):
     self.schedule_set_btn.clicked.connect(self.schedule_table.set_time)
     self.schedule_layout.addWidget(self.schedule_set_btn, alignment=Qt.AlignCenter)
     self.main_bottom_left_groupBox.setLayout(self.schedule_layout)
-    self.main_bottom_hbox.addWidget(self.main_bottom_left_groupBox)
+    self.main_bottom_hbox.addWidget(self.main_bottom_left_groupBox, 1)
 
-    # #이미지 전송
-    # self.main_bottom_right_groupBox = QGroupBox("Image Transfer")
-    # self.send_to_image = ImageAttachApp()
-    # self.send_to_image_layout = QHBoxLayout()
-    # self.send_to_image_layout.addWidget(self.send_to_image)
-    # self.main_bottom_right_groupBox.setLayout(self.send_to_image_layout)
-    # self.main_bottom_hbox.addWidget(self.main_bottom_right_groupBox)
+    # 다이아 현황
+    self.main_bottom_right_tabs = QTabWidget()
+    self.main_bottom_right_tabs.setMaximumHeight(290)
+
+    self.diamond_status = DiamondStatus(self.tab.tab_contents.keys())
+
+    self.main_bottom_right_tabs.addTab(
+      self.diamond_status, "다이아 현황"
+    )
+
+    self.execution_history = ExecutionHistory(self.tab.tab_contents)
+    self.main_bottom_right_tabs.addTab(self.execution_history, "실행 이력")
+    
+    self.main_bottom_hbox.addWidget(self.main_bottom_right_tabs, 1)
+
+    
     
 #---main_vbox 세팅
     self.main_widget = QWidget()

@@ -1,6 +1,6 @@
 from gevent import monkey, pywsgi, spawn, sleep,lock
 # monkey.patch_all()
-from PyQt5.QtCore import QTimer,pyqtSignal,QObject
+from PyQt5.QtCore import QTimer,pyqtSignal,QObject,Qt
 from PyQt5.QtWidgets import QApplication
 from socketio import Server, WSGIApp
 import datetime
@@ -20,6 +20,7 @@ class SignalGenerator(QObject):
   user_signal_stop_all_animation = pyqtSignal(object)
   user_signal_captured_img = pyqtSignal(object,object,object,object)
   user_signal_diamond = pyqtSignal(object, object, object)
+  user_signal_execution_result = pyqtSignal(object, object)
   # user_signal_statusChk = pyqtSignal(object)
 
 
@@ -38,14 +39,15 @@ class WebSocketServer:
     self.main_window=main_window
     self.signal_generator = SignalGenerator()  # SignalGenerator를 속성으로 생성 
     self.signal_generator.set_account.connect(main_window.tab.set_account)
+    self.signal_generator.set_account.connect(main_window.diamond_status.register_characters)
     self.signal_generator.log.connect(main_window.tab.addLog)
     self.signal_generator.user_signal_client_status_label.connect(main_window.tab.client_status_label)
     self.signal_generator.user_signal_stop_animation.connect(main_window.tab.stop_animation)
     self.signal_generator.user_signal_stop_all_animation.connect(main_window.tab.stop_all_animations)
     self.signal_generator.user_signal_captured_img.connect(main_window.tab.image_layout)
-    self.signal_generator.user_signal_diamond.connect(main_window.tab.diamond_update_sum)
-    # self.signal_generator.user_signal_statusChk.connect(main_window.tab.diamond_update_sum)
-    print("signal 연결 당시 tab:", id(main_window.tab))
+    self.signal_generator.user_signal_diamond.connect(main_window.diamond_status.update_diamond)
+    self.signal_generator.user_signal_execution_result.connect(main_window.execution_history.record_result)
+    self.signal_generator.set_account.connect(main_window.execution_history.account_changed)
 
     # 이벤트 핸들러 등록
     self.sio.on('connect', self.connect)
@@ -55,6 +57,7 @@ class WebSocketServer:
     self.sio.on("task_finished", self.task_finished)
     self.sio.on("captured_image", self.captured_image)
     self.sio.on("get_diamond", self.get_diamond)
+    self.sio.on("execution_result", self.execution_result)
   
   def connect(self, sid, environ):
     try:
@@ -78,8 +81,6 @@ class WebSocketServer:
         )
       main_window.tab.tab_contents[computer_id].setup_data(self.pcList, self.sio)  #TabContents pcList setup
       utils.logging.info("setup_data 완료")
-      main_window.send_to_image.setup_data(self.sio)
-      utils.logging.info("send_to_image setup_data 완료")
     except:
       utils.logging.exception(
           f"connect 오류: computer_id={computer_id if 'computer_id' in locals() else 'unknown'}, sid={sid}"
@@ -133,8 +134,22 @@ class WebSocketServer:
     diamond=data[0]
     character_name=data[1]
     computer_id=self.sid_to_pc[sid]
-    self.signal_generator.user_signal_diamond.emit(diamond, computer_id, character_name)
+    print(computer_id, character_name, diamond)
+    self.signal_generator.user_signal_diamond.emit(
+      diamond, computer_id, character_name
+    )
 
+  def execution_result(self, sid, data):
+    computer_id = self.sid_to_pc.get(sid)
+
+    if computer_id is None:
+      utils.logging.warning("등록되지 않은 SID: %s", sid)
+      return
+
+    self.signal_generator.user_signal_execution_result.emit(
+      computer_id, data
+    )
+  
   def cleanup(self):
     with self.cleanup_lock:  # Lock으로 보호 (메인스레드와 그린렛이 동시 접근)
       if self.cleanup_done:
@@ -184,6 +199,7 @@ class WebSocketServer:
 #       self.main_window.ws_server.cleanup()
 if __name__ == "__main__":
   app = QApplication(sys.argv)
+  app.setEffectEnabled(Qt.UI_AnimateCombo, False)
   main_window = MainWindow()
   ws_server=WebSocketServer('192.168.50.29', 5000, main_window)
   #웹 소켓 connet에서 발생하는 tab를 위해 main_window를 ws_server에 전달
