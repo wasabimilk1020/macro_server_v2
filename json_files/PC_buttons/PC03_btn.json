@@ -104,6 +104,13 @@
             "xRange": 10,
             "yRange": 10,
             "charging": 0
+        },
+        "오만1층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
         }
     },
     "루틴": {
@@ -397,6 +404,13 @@
             "charging": 0
         },
         "실행광고": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "초기화": {
             "x": 0,
             "y": 0,
             "xRange": 0,

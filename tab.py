@@ -626,11 +626,30 @@ class Tab(QWidget):
           self.tab_container.tabBar().setTabTextColor(tab_index, QColor("red"))
       else:
         print("없는 아이디")
-    elif stasut_msg==1:
-      if(name in self.tab_contents[PC_id].rowId):  
-        self.tab_contents[PC_id].rowId[name].setText(2,time)
-        self.tab_contents[PC_id].rowId[name].setText(3,log)
-        self.tab_contents[PC_id].rowId[name].setTextAlignment(2,Qt.AlignHCenter)
+    elif stasut_msg in (1, 2):
+      if name in self.tab_contents[PC_id].rowId:
+        row = self.tab_contents[PC_id].rowId[name]
+
+        row.setText(2, time)
+        row.setText(3, log)
+        row.setTextAlignment(2, Qt.AlignHCenter)
+
+        if stasut_msg == 2:
+          for i in reversed(range(row.childCount())):
+            if row.child(i).text(3) == "사냥 멈춰있음":
+              row.takeChild(i)
+
+          # 해당 PC에 남아 있는 오류 확인
+          if not any(
+            item.childCount()
+            for item in self.tab_contents[PC_id].rowId.values()
+          ):
+            tab_index = self.tab_container.indexOf(self.tab_contents[PC_id])
+
+            if tab_index != -1:
+              self.tab_container.tabBar().setTabTextColor(
+                tab_index, QColor("black")
+              )
       else:
         print("없는 아이디")
 

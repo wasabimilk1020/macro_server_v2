@@ -42,19 +42,21 @@ class MainWindow(QMainWindow):
     self.main_bottom_left_groupBox.setLayout(self.schedule_layout)
     self.main_bottom_hbox.addWidget(self.main_bottom_left_groupBox, 1)
 
-    # 다이아 현황
+    
     self.main_bottom_right_tabs = QTabWidget()
     self.main_bottom_right_tabs.setMaximumHeight(290)
 
+    #실행 로그
+    self.execution_history = ExecutionHistory(self.tab.tab_contents)
+    self.main_bottom_right_tabs.addTab(self.execution_history, "실행 이력")
+
+    # 다이아 현황
     self.diamond_status = DiamondStatus(self.tab.tab_contents.keys())
 
     self.main_bottom_right_tabs.addTab(
       self.diamond_status, "다이아 현황"
     )
 
-    self.execution_history = ExecutionHistory(self.tab.tab_contents)
-    self.main_bottom_right_tabs.addTab(self.execution_history, "실행 이력")
-    
     self.main_bottom_hbox.addWidget(self.main_bottom_right_tabs, 1)
 
     
