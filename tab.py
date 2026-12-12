@@ -461,9 +461,11 @@ class TabContents(QWidget):
         if check_state== Qt.Checked:  #체크 된 아이디만 실행
           handle=self.character_list[name]
           selected_characters[name]=handle
-      emit_data["character_list"]=selected_characters
-      #emit_data={"버튼이름":[데이터],"character_list":{"아이디1":핸들 값1,"아이디2":핸들 값2}}
-      return emit_data
+      if not selected_characters:
+        return None
+
+      emit_data["character_list"] = selected_characters
+      return emit_data  #emit_data={"버튼이름":[데이터],"character_list":{"아이디1":핸들 값1,"아이디2":핸들 값2}}
     else:
       print("어카운트 접속하지 않음")
 

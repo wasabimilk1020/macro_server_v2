@@ -260,6 +260,20 @@
             "xRange": 0,
             "yRange": 0,
             "charging": 0
+        },
+        "아지트": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "레이드": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
         }
     },
     "세팅": {
