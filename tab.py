@@ -1,5 +1,5 @@
 from PyQt5.QtWidgets import (
-  QApplication, QWidget, QLabel, QVBoxLayout, QHBoxLayout, QTreeWidget,
+  QWidget, QLabel, QVBoxLayout, QHBoxLayout, QTreeWidget,
   QTreeWidgetItem, QTabWidget, QTabBar, QHeaderView, QMenu, QPushButton,
   QMainWindow, QGroupBox, QLineEdit, QGridLayout, QSpinBox, QSizePolicy,
   QMessageBox, QButtonGroup, QWidgetAction
@@ -16,8 +16,7 @@ from datetime import timedelta
 import utils
 
 class SignalGenerator(QObject):
-  user_signal_send_command_to_client= pyqtSignal(object)
-  user_signal_start_animation = pyqtSignal(object)
+  user_signal_send_command_to_client = pyqtSignal(str, str)
   user_signal_setText_time_for_statusChk = pyqtSignal(object,object)
 
 class GifViewer(QLabel):
@@ -62,11 +61,14 @@ class ImageViewer(QLabel):
 
 # 탭 내부 위젯 및 레이아웃
 class TabContents(QWidget):
+  # PC, 버튼 이름, 버튼 설정, 선택한 캐릭터 이름, 요청 경로
+  command_requested = pyqtSignal(str, str, object, object, str)
+  account_requested = pyqtSignal(str)
+
   def __init__(self,tab_name, tab_container, tab_contents):
     super().__init__()
     self.tab_name = tab_name  # 탭 이름 설정
     self.tab_container = tab_container
-    self.sio = None
     self.rowId={} #{"아이디":rowId}
     self.tab_contents=tab_contents  # 전체 PC 명령 및 탭 접근에 사용
     
@@ -116,12 +118,12 @@ class TabContents(QWidget):
 
   
   def setup_buttons(self):
-    self.pcList=None
+    self.is_online = False
+    self.restart_dialog = None
     self.character_list=None
     self.header_item=None
     self.run_btn_cnt=0
     self.signal_generator = SignalGenerator()
-    self.signal_generator.user_signal_start_animation.connect(self.start_animation)
     self.signal_generator.user_signal_send_command_to_client.connect(self.send_command_to_client)
     self.signal_generator.user_signal_setText_time_for_statusChk.connect(self.setText_time_for_statusChk)
     self.buttonsFromJson={} # JSON 버튼 설정 데이터
@@ -183,10 +185,6 @@ class TabContents(QWidget):
     self.button_panel.setLayout(self.tabContents_layout)
     self.load_buttons()  #default button 생성
 
-  def setup_data(self, pcList, sio):
-    self.pcList=pcList
-    self.sio=sio
-  
   def setText_time_for_statusChk(self,row,message):
     if self.header_item is None:
       print("header_item이 None입니다. setText 실행 불가")
@@ -220,24 +218,21 @@ class TabContents(QWidget):
       self.setText_time_for_statusChk(3,"")
 
   def set_schedule_chkStatus(self, button_name, client_tag, schedule_min):
-      self.run_btn_cnt+=1
-      sid=self.pcList[self.tab_name]
-  
-      job=schedule.get_jobs(client_tag)
-      new_time = job[0].next_run + timedelta(minutes=schedule_min)
-  
-      if self.run_btn_cnt==3:
-        self.signal_generator.user_signal_setText_time_for_statusChk.emit(3, new_time.strftime('%H:%M:%S'))
-        self.signal_generator.user_signal_send_command_to_client.emit("아이템분해")
-        self.run_btn_cnt=0
-      elif self.run_btn_cnt==2:
-        self.signal_generator.user_signal_setText_time_for_statusChk.emit(3, f"아이템분해: {new_time.strftime('%H:%M:%S')}")
-        self.sio.emit('button_schedule', {"status_check_button":[1,1,1,1,1],"character_list":{}}, to=sid)
-        self.signal_generator.user_signal_start_animation.emit(button_name)  #(button_name="OFF")
-      else:
-        self.signal_generator.user_signal_setText_time_for_statusChk.emit(3, new_time.strftime('%H:%M:%S'))
-        self.sio.emit('button_schedule', {"status_check_button":[1,1,1,1,1],"character_list":{}}, to=sid)
-        self.signal_generator.user_signal_start_animation.emit(button_name)  #(button_name="OFF")
+    jobs = schedule.get_jobs(client_tag)
+    if not jobs:
+      return
+
+    self.run_btn_cnt += 1
+    new_time = jobs[0].next_run + timedelta(minutes=schedule_min)
+    message = new_time.strftime('%H:%M:%S')
+    if self.run_btn_cnt == 2:
+      message = f"아이템분해: {message}"
+    elif self.run_btn_cnt == 3:
+      button_name = "아이템분해"
+      self.run_btn_cnt = 0
+
+    self.signal_generator.user_signal_setText_time_for_statusChk.emit(3, message)
+    self.signal_generator.user_signal_send_command_to_client.emit(button_name, "status_check")
 
   def load_buttons(self): #json으로 저장 되어 있는 버튼 로드.
     try:
@@ -404,109 +399,42 @@ class TabContents(QWidget):
 
     return widget
   
-  #왼쪽 버튼 클릭 시 이벤트 핸들러  
-  def send_command_to_client(self, btn_name):
-    if btn_name not in self.button_widgets:
-      print(f"{self.tab_name}: 없는 버튼 {btn_name}")
+  def send_command_to_client(self, btn_name, source="button"):
+    widget = self.get_button_widget(btn_name)
+    if widget is None:
+      utils.logging.warning("%s: 없는 버튼 %s", self.tab_name, btn_name)
       return
-
-    widget = self.button_widgets[btn_name]
-
     if widget.property("command_name") is not None and not widget.isEnabled():
       return
-    #이게 현재는 재시작 윈도우즈 스케쥴러에 예약하는거네
-    #이것도 시간 설정을 하드 코딩 하지 말고 gui에서 예약 할 수 있게 바꿔야 하는대...
-    if btn_name == "재시작": 
-      sid = self.pcList.get(self.tab_name)
-      if not sid:
-          print("에러: 해당 클라이언트의 sid를 찾을 수 없습니다.")
-          return
-      # 부모를 명확히 지정 (현재 활성화된 윈도우)
-      parent_window = QApplication.instance().activeWindow()
-      # 비동기 메시지 박스를 안전하게 실행
-      msg_box = QMessageBox(parent_window)
+
+    if btn_name == "재시작":
+      if not self.is_online or self.restart_dialog is not None:
+        return
+      msg_box = QMessageBox(self)
+      self.restart_dialog = msg_box
       msg_box.setWindowTitle("확인")
-      msg_box.setText("컴퓨터 재시작 예약 하시겠습니까?")
+      msg_box.setText(f"{self.tab_name} 컴퓨터 재시작을 예약하시겠습니까?")
       msg_box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
       msg_box.setDefaultButton(QMessageBox.No)
-      # 메시지 박스가 닫힐 때 후속 동작 실행
+      msg_box.setAttribute(Qt.WA_DeleteOnClose)
+
       def on_messagebox_closed(result):
-        if result == QMessageBox.Yes:
-          try:
-            self.sio.emit('reboot_computer', {"days":"WED","time":"07:00"}, to=sid) #"days":"WED","time":"07:00" 이렇게 하드코딩하면 안된다. 임시
-          except Exception as e:
-            print(f"소켓 오류 발생: {e}")  # 네트워크 오류 발생 시 로그 출력
-      msg_box.buttonClicked.connect(lambda btn_widget: on_messagebox_closed(msg_box.standardButton(btn_widget)))
-      msg_box.open()  # exec_() 대신 open() 사용 (비동기 실행)
-      return
-    elif btn_name == "게임실행":
-      sid = self.pcList.get(self.tab_name)
-      if not sid:
-          print("에러: 해당 클라이언트의 sid를 찾을 수 없습니다.")
-          return
-      self.sio.emit('game_start', {}, to=sid)
-      return
-    elif btn_name == "CODE":
-      sid = self.pcList.get(self.tab_name)
-      if not sid:
-          print("에러: 해당 클라이언트의 sid를 찾을 수 없습니다.")
-          return
-      self.sio.emit('update_code', {}, to=sid)
-      return
-    elif btn_name == "로그삭제":
-      sid = self.pcList.get(self.tab_name)
-      if not sid:
-          print("에러: 해당 클라이언트의 sid를 찾을 수 없습니다.")
-          return
-      self.sio.emit("delete_screenshots", {}, to=sid)
-      return
-    else:
-      emit_data=self.generate_button_data(btn_name)
+        self.restart_dialog = None
+        if result == QMessageBox.Yes and self.is_online:
+          self.command_requested.emit(self.tab_name, btn_name, None, [], source)
 
-
-      if emit_data is not None:
-        if self.pcList is not None and self.sio is not None:
-          sid=self.pcList[self.tab_name]
-          #emit_data={"버튼이름":[데이터],"character_list":[{"아이디1":핸들 값1,"아이디2":핸들 값2}]}
-          self.sio.emit('button_schedule', emit_data, to=sid)
-          self.start_animation(btn_name) #애니메이션 추가
-        else:
-          print("set account 필요함")
-    #버튼 이름에 따라 뭔가 역할을 나누지 말고 여기서는 그냥 버튼 데이터만 보내면 수행처리는 클라이언트에서 
-    #하도록 하는게 뭔가 더 일관성 있어 보이긴하네...
-
-  def generate_button_data(self, button_name):
-    emit_data={}
-    selected_characters={}
-    for group_configs in self.buttonsFromJson.values():
-      if button_name in group_configs:
-        config = group_configs[button_name]
-        break
-    else:
-      print(f"{self.tab_name}: 없는 버튼 설정 {button_name}")
+      msg_box.finished.connect(on_messagebox_closed)
+      msg_box.open()
       return
 
-    emit_data[button_name] = [
-      config["x"],
-      config["y"],
-      config["xRange"],
-      config["yRange"],
-      config["charging"]
+    config = next(
+      (group[btn_name] for group in self.buttonsFromJson.values() if btn_name in group),
+      None
+    )
+    selected_names = [
+      name for name, row in self.rowId.items() if row.checkState(0) == Qt.Checked
     ]
-    
-    if self.rowId !={}:
-      for name,rowid in self.rowId.items():  #수행할 캐릭터 데이터
-        check_state=rowid.checkState(0) #컬럼 0을 가리킴 즉, 체크박스 상태
-        if check_state== Qt.Checked:  #체크 된 아이디만 실행
-          handle=self.character_list[name]
-          selected_characters[name]=handle
-      if not selected_characters:
-        return None
-
-      emit_data["character_list"] = selected_characters
-      return emit_data  #emit_data={"버튼이름":[데이터],"character_list":{"아이디1":핸들 값1,"아이디2":핸들 값2}}
-    else:
-      print("어카운트 접속하지 않음")
+    self.command_requested.emit(self.tab_name, btn_name, config, selected_names, source)
 
 #---버튼 애니메이션 기능
   def get_button_widget(self, button_name):
@@ -591,12 +519,7 @@ class TabContents(QWidget):
         self.tab_container.tabBar().setTabTextColor(tab_index, QColor("black"))
   
   def set_account_fct(self):
-    pc_name=self.tab_name
-    if self.pcList is not None:
-      sid=self.pcList.get(pc_name)
-      self.sio.emit("reqAccount","어카운트 정보 요청!",to=sid)
-    else:
-      print("클라이언트가 연결되지 않았습니다.")
+    self.account_requested.emit(self.tab_name)
 
   #---컨텍스트 메뉴 (버튼 오른쪽 클릭 메뉴 및 동작)
   def show_context_menu(self, position):
@@ -627,14 +550,13 @@ class TabContents(QWidget):
         elif button_name =="ON":
           self.tab_contents[computer_id].checkStatusRun(False)
         else:
-          self.tab_contents[computer_id].send_command_to_client(button_name)
+          self.tab_contents[computer_id].send_command_to_client(button_name, "all_pcs")
 
 class Tab(QWidget): 
   def __init__(self, tab_count):
     super().__init__()
     self.tab_container = QTabWidget()
     self.tab_layout = QVBoxLayout()
-    self.sio = None
     self.nameList=[]
     self.character_list=None
     
@@ -745,6 +667,11 @@ class Tab(QWidget):
     self.tab_contents[PC_id].header_item = header_item
   
   def client_status_label(self, status, PC_id):
+    tab = self.tab_contents[PC_id]
+    tab.is_online = status == "ON"
+    if not tab.is_online and tab.restart_dialog is not None:
+      tab.restart_dialog.reject()
+
     tab_index = self.tab_container.indexOf(self.tab_contents[PC_id])  # 현재 탭의 인덱스 가져오기
 
     if status=="ON":
@@ -754,6 +681,9 @@ class Tab(QWidget):
       if tab_index != -1:  # 유효한 인덱스라면
         self.tab_container.setTabIcon(tab_index, QIcon("./emoji/red_circle.png"))
   
+  def start_animation(self, btn_name, computer_id):
+    self.tab_contents[computer_id].start_animation(btn_name)
+
   def stop_animation(self, btn_name, computer_id):
     self.tab_contents[computer_id].stop_animation(btn_name)
 

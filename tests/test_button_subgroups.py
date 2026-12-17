@@ -8,10 +8,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt5.QtCore import Qt, QPoint, QTimer
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QMessageBox, QPushButton, QTabWidget, QTreeWidgetItem
+from PyQt5.QtWidgets import QApplication, QMessageBox, QPushButton
 
 import utils
-from tab import TabContents
+from server import WebSocketServer
+from tab import Tab
 
 
 def config(subgroup=None):
@@ -46,25 +47,25 @@ class SubgroupTest(unittest.TestCase):
         "귀환": config()
       }
     }
-    self.container = QTabWidget()
-    self.tabs = {}
-    self.socket = Mock()
     for pc in ("PC01", "PC02"):
       utils.write_json(self.path / f"{pc}_btn.json", self.data)
-      tab = TabContents(pc, self.container, self.tabs)
-      self.container.addTab(tab, pc)
-      self.tabs[pc] = tab
-      tab.setup_data({"PC01": "sid1", "PC02": "sid2"}, self.socket)
-      tab.character_list = {"캐릭터": 123}
-      item = QTreeWidgetItem(tab.tree_widget, ["", "캐릭터"])
-      item.setCheckState(0, Qt.Checked)
-      tab.rowId["캐릭터"] = item
+    self.container = Tab(tab_count=2)
+    self.tabs = self.container.tab_contents
+    self.window = Mock(tab=self.container)
+    self.ws = WebSocketServer(main_window=self.window)
+    self.socket = self.ws.sio
+    self.socket.emit = Mock()
+    for pc, sid in (("PC01", "sid1"), ("PC02", "sid2")):
+      self.ws.connect(sid, {"QUERY_STRING": f"computer_id={pc}"})
+      self.ws.revAccount(sid, {"캐릭터": 123})
+    self.socket.emit.reset_mock()
     self.tab = self.tabs["PC01"]
     self.container.resize(960, 700)
     self.container.show()
     self.app.processEvents()
 
   def tearDown(self):
+    self.ws.cleanup()
     for tab in self.tabs.values():
       tab.stop_all_animations()
     self.container.close()

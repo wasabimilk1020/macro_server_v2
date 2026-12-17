@@ -4,7 +4,7 @@ import random
 import schedule
 
 class SignalGenerator(QObject):
-  user_signal_schedule_send_command_to_client = pyqtSignal(object)
+  user_signal_schedule_send_command_to_client = pyqtSignal(str, str)
   
 class ScheduleTable(QWidget):
   def __init__(self,tab):
@@ -43,7 +43,7 @@ class ScheduleTable(QWidget):
     pass
 
   def set_schedule_with_button(self, header_title):
-    self.signal_generator.user_signal_schedule_send_command_to_client.emit(header_title)
+    self.signal_generator.user_signal_schedule_send_command_to_client.emit(header_title, "schedule")
 
   # 스케줄 설정 함수
   def setup_schedule(self, schedule_time, table_headers):
