@@ -55,8 +55,12 @@ class JsonEditor(QWidget):
       group_box = QGroupBox(category)
       group_layout = QVBoxLayout()
 
-      table = QTableWidget(len(items), 6)
-      table.setHorizontalHeaderLabels(["Name", "X", "Y", "X 범위", "Y 범위", "충전석"])
+      table = QTableWidget(len(items), 7)
+      table.setHorizontalHeaderLabels(["Name", "X", "Y", "X 범위", "Y 범위", "충전석", "하위 그룹"])
+      table.horizontalHeaderItem(6).setToolTip(
+        "같은 이름의 하위 그룹은 드롭다운으로 묶입니다.\n"
+        "비워 두면 일반 버튼으로 표시됩니다."
+      )
       self.populate_table(table, items)
       self.tables[(tab_name, category)] = table
 
@@ -67,6 +71,8 @@ class JsonEditor(QWidget):
       table.setColumnWidth(3, 45)   # X Range
       table.setColumnWidth(4, 45)   # Y Range
       table.setColumnWidth(5, 40)   # Delay
+      table.setColumnWidth(6, 80)   # 하위 그룹
+      table.horizontalHeader().moveSection(6, 1)
 
       group_layout.addWidget(table)
 
@@ -119,6 +125,7 @@ class JsonEditor(QWidget):
       table.setItem(row, 3, QTableWidgetItem(str(item.get("xRange", 0))))
       table.setItem(row, 4, QTableWidgetItem(str(item.get("yRange", 0))))
       table.setItem(row, 5, QTableWidgetItem(str(item.get("charging", 0))))
+      table.setItem(row, 6, QTableWidgetItem(item.get("subgroup", "")))
 
   def add_row(self, tab_name, category):
     self.on_cell_changed()
@@ -187,6 +194,11 @@ class JsonEditor(QWidget):
             "yRange": int(table.item(row, 4).text()) if table.item(row, 4) else 0,
             "charging": int(table.item(row, 5).text()) if table.item(row, 5) else 0,
           }
+          subgroup = table.item(row, 6).text().strip() if table.item(row, 6) else ""
+          if subgroup:
+            data_to_save[category][button_name]["subgroup"] = subgroup
+
+      data_to_save = utils.normalize_button_data(data_to_save)
     except ValueError as e:
       QMessageBox.warning(self, "JSON 저장 오류", str(e))
       return

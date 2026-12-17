@@ -2,7 +2,7 @@ from PyQt5.QtWidgets import (
   QApplication, QWidget, QLabel, QVBoxLayout, QHBoxLayout, QTreeWidget,
   QTreeWidgetItem, QTabWidget, QTabBar, QHeaderView, QMenu, QPushButton,
   QMainWindow, QGroupBox, QLineEdit, QGridLayout, QSpinBox, QSizePolicy,
-  QMessageBox, QButtonGroup
+  QMessageBox, QButtonGroup, QWidgetAction
 )
 from PyQt5.QtCore import Qt, QVariantAnimation, QTimer, QObject, pyqtSignal
 from PyQt5.QtGui import QColor, QPixmap, QIcon, QMovie, QStandardItemModel
@@ -126,6 +126,7 @@ class TabContents(QWidget):
     self.signal_generator.user_signal_setText_time_for_statusChk.connect(self.setText_time_for_statusChk)
     self.buttonsFromJson={} # JSON 버튼 설정 데이터
     self.button_widgets={}  # 버튼 이름 -> QPushButton 객체
+    self.button_group_widgets={}  # 버튼 이름 -> 하위 그룹 버튼
     self.animations = {}  #애니메이션 객체를 위한 딕트
     
     self.run_btn = QPushButton("OFF")
@@ -257,6 +258,7 @@ class TabContents(QWidget):
 
     self.buttonsFromJson = button_data
     self.button_widgets.clear()
+    self.button_group_widgets.clear()
     self.create_button(self.dungeon_grid_layout, button_data.get("던전", {}))
     self.create_button(self.routine_grid_layout, button_data.get("루틴", {}))
     self.create_button(self.setting_grid_layout, button_data.get("세팅", {}))
@@ -277,6 +279,7 @@ class TabContents(QWidget):
         widget.deleteLater()
 
     created = set()
+    subgroup_menus = {}
     i = 0
 
     for button_name in button_configs:
@@ -284,6 +287,7 @@ class TabContents(QWidget):
         continue
 
       name = None
+      command_names = [button_name]
 
       if button_name.endswith("ON"):
         name = button_name[:-2]
@@ -301,7 +305,8 @@ class TabContents(QWidget):
           name, on_name, off_name
         )
 
-        created.update([on_name, off_name])
+        command_names = [on_name, off_name]
+        created.update(command_names)
 
       else:
         widget = QPushButton(button_name)
@@ -319,8 +324,35 @@ class TabContents(QWidget):
             self.send_command_to_client(name)
         )
 
-      grid_layout.addWidget(widget, i // 6, i % 6)
-      i += 1
+      subgroup = next(
+        (button_configs[n]["subgroup"] for n in command_names
+         if button_configs[n].get("subgroup")), ""
+      )
+
+      if subgroup:
+        if subgroup not in subgroup_menus:
+          group_btn = QPushButton(subgroup)
+          group_btn.setMinimumWidth(80)
+          group_btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+          group_btn.setProperty("subgroup_name", subgroup)
+          menu = QMenu(group_btn)
+          group_btn.setMenu(menu)
+          subgroup_menus[subgroup] = group_btn, menu
+          grid_layout.addWidget(group_btn, i // 6, i % 6)
+          i += 1
+
+        group_btn, menu = subgroup_menus[subgroup]
+        action = QWidgetAction(menu)
+        action.setDefaultWidget(widget)
+        menu.addAction(action)
+
+        for command_name in command_names:
+          self.button_group_widgets[command_name] = group_btn
+
+        self.button_widgets[button_name].clicked.connect(menu.close)
+      else:
+        grid_layout.addWidget(widget, i // 6, i % 6)
+        i += 1
 
   def create_on_off_button(self, name, on_name, off_name):
     widget = QWidget()
@@ -508,6 +540,26 @@ class TabContents(QWidget):
     animation.start()
    
     self.animations[button_name] = animation # 애니메이션 저장
+    self.update_subgroup_status(button_name)
+
+  def update_subgroup_status(self, button_name):
+    group_btn = self.button_group_widgets.get(button_name)
+    if group_btn is None:
+      return
+
+    running = [
+      name for name in self.animations
+      if self.button_group_widgets.get(name) is group_btn
+    ]
+    subgroup = group_btn.property("subgroup_name")
+    if running:
+      group_btn.setText(f"{subgroup} ({len(running)})")
+      group_btn.setStyleSheet("background-color: #c9ace6; color: black;")
+      group_btn.setToolTip("실행 중: " + ", ".join(running))
+    else:
+      group_btn.setText(subgroup)
+      group_btn.setStyleSheet("")
+      group_btn.setToolTip("")
 
   def stop_animation(self,btn_name):
     animation = self.animations.pop(btn_name, None)
@@ -519,6 +571,7 @@ class TabContents(QWidget):
     if button is not None:
       button.setStyleSheet("background-color: none;")
       button.setEnabled(True)
+    self.update_subgroup_status(btn_name)
 
   def stop_all_animations(self):
     for btn_name in list(self.animations):

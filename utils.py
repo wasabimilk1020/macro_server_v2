@@ -38,6 +38,21 @@ def normalize_button_data(data):
         raise ValueError(f"잘못된 버튼 설정: {name}")
       seen_names.add(name)
       result[group][name] = config.copy()
+      if "subgroup" in config:
+        if not isinstance(config["subgroup"], str):
+          raise ValueError(f"잘못된 하위 그룹: {name}")
+        result[group][name]["subgroup"] = config["subgroup"].strip()
+
+    for name, config in result[group].items():
+      if not name.endswith("ON"):
+        continue
+      off_config = result[group].get(name[:-2] + "OFF")
+      if off_config is None:
+        continue
+      on_group = config.get("subgroup", "")
+      off_group = off_config.get("subgroup", "")
+      if on_group and off_group and on_group != off_group:
+        raise ValueError(f"{name[:-2]}: ON/OFF의 하위 그룹이 서로 다릅니다.")
   return result
 
 
