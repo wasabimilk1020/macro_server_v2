@@ -111,6 +111,34 @@
             "xRange": 0,
             "yRange": 0,
             "charging": 0
+        },
+        "여왕개미": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "크루마": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "수스켑터": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "드래곤": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
         }
     },
     "루틴": {
@@ -133,7 +161,7 @@
             "y": 25,
             "xRange": 40,
             "yRange": 40,
-            "charging": 4
+            "charging": 5
         },
         "아이템분해": {
             "x": 15,
@@ -262,13 +290,6 @@
             "charging": 0
         },
         "아지트": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
-        "레이드": {
             "x": 0,
             "y": 0,
             "xRange": 0,
@@ -418,6 +439,27 @@
             "charging": 0
         },
         "실행광고": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "스캔ON": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "스캔OFF": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "스캔공격": {
             "x": 0,
             "y": 0,
             "xRange": 0,

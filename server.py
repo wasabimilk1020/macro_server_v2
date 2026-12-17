@@ -105,13 +105,13 @@ class WebSocketServer:
     #[log_message, id, flag]
     log_message=data[0]
     character_name=data[1]
-    stasut_msg=data[2]
+    status_msg=data[2]
     computer_id=self.sid_to_pc[sid]
     
     #현재 시간
     now = datetime.datetime.now()
     nowDatetime=now.strftime('%Y-%m-%d %H:%M')
-    self.signal_generator.log.emit(log_message,character_name, nowDatetime, stasut_msg, computer_id)
+    self.signal_generator.log.emit(log_message,character_name, nowDatetime, status_msg, computer_id)
 
   def task_finished(self, sid, btn_name):
     computer_id = self.sid_to_pc[sid]

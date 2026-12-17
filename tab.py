@@ -421,6 +421,13 @@ class TabContents(QWidget):
           return
       self.sio.emit('update_code', {}, to=sid)
       return
+    elif btn_name == "로그삭제":
+      sid = self.pcList.get(self.tab_name)
+      if not sid:
+          print("에러: 해당 클라이언트의 sid를 찾을 수 없습니다.")
+          return
+      self.sio.emit("delete_screenshots", {}, to=sid)
+      return
     else:
       emit_data=self.generate_button_data(btn_name)
 
@@ -611,13 +618,13 @@ class Tab(QWidget):
       self.tab_contents[tab_name] = tab
       print("tab_contents: ", self.tab_contents)
   
-  def addLog(self, log, name, time, stasut_msg, PC_id):
+  def addLog(self, log, name, time, status_msg, PC_id):
     if PC_id not in self.tab_contents:
       print(f"없는 PC_id: {PC_id}")
       return
     #self.tab_contents[PC_id].rowId[name] 이 부분이 반복되니까 변수 담아서 처리하자 
     #플래그가 0이면 에러 1이면 상태 메세지로 처리하자
-    if stasut_msg==0:
+    if status_msg==0:
       if(name in self.tab_contents[PC_id].rowId):  
         self.tab_contents[PC_id].rowId[name].setText(3,"O")
         self.tab_contents[PC_id].rowId[name].setTextAlignment(2,Qt.AlignHCenter)
@@ -628,7 +635,7 @@ class Tab(QWidget):
           self.tab_container.tabBar().setTabTextColor(tab_index, QColor("red"))
       else:
         print("없는 아이디")
-    elif stasut_msg in (1, 2):
+    elif status_msg in (1, 2):
       if name in self.tab_contents[PC_id].rowId:
         row = self.tab_contents[PC_id].rowId[name]
 
@@ -636,7 +643,7 @@ class Tab(QWidget):
         row.setText(3, log)
         row.setTextAlignment(2, Qt.AlignHCenter)
 
-        if stasut_msg == 2:
+        if status_msg == 2:
           for i in reversed(range(row.childCount())):
             if row.child(i).text(3) == "사냥 멈춰있음":
               row.takeChild(i)
