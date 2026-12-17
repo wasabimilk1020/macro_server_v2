@@ -1,6 +1,6 @@
 import sys
 from PyQt5.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QHBoxLayout, QGroupBox, QWidget,QPushButton,QMessageBox
-from PyQt5.QtCore import Qt,QTimer
+from PyQt5.QtCore import Qt
 import tab
 import schedule_table
 from json_editor import JsonEditor
@@ -15,7 +15,6 @@ class MainWindow(QMainWindow):
     self.setWindowTitle("Lineage2M")
     self.setGeometry(1920, 800, 960, 1080)
     self.setFixedWidth(960)
-    self.cleanup=None
     Scheduler()  #스케쥴러 실행 (이건 또 왜 여기서 호출할까??)
 
 #---main_vbox top 
@@ -69,22 +68,14 @@ class MainWindow(QMainWindow):
     self.main_widget.setLayout(self.main_vbox)
     self.setCentralWidget(self.main_widget)
 
-  def setup_server(self, cleanup):
-    self.cleanup=cleanup
-    
-  def closeEvent(self, event):  # Qt event handlers
+  def closeEvent(self, event):
     reply = QMessageBox.question(
-      self, '확인', '서버가 실행 중입니다. 종료하시겠습니까?',
+      self, '확인', '프로그램을 종료하시겠습니까?',
       QMessageBox.Yes | QMessageBox.No, QMessageBox.No
-    )   
+    )
     if reply == QMessageBox.Yes:
-      print("GUI 닫기: 서버 종료 중...")   
-      QTimer.singleShot(0, self.cleanup)  #이벤트 루프에 방해 받지 않고 실행되게
-      # 종료 허용
       event.accept()
-      self.close()
     else:
-      print("프로그램 종료 취소")
       event.ignore()
 
 

@@ -1,10 +1,10 @@
-from gevent import monkey, pywsgi, spawn, sleep,lock
-# monkey.patch_all()
+from gevent import pywsgi, sleep
 from PyQt5.QtCore import QTimer,pyqtSignal,QObject,Qt
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtWidgets import QApplication, QMessageBox
 from socketio import Server, WSGIApp
 import datetime
 from urllib.parse import parse_qs
+import socket
 import sys
 from gui_main import MainWindow
 import json
@@ -29,13 +29,10 @@ class WebSocketServer:
     self.host=host
     self.port=port
     self.sio = Server(async_mode='gevent', ping_interval=10, ping_timeout=20)
-    socketApp = WSGIApp(self.sio)
-    self.server = pywsgi.WSGIServer((self.host, self.port), socketApp)
+    self.server = None
     self.pcList = {}  # 클라이언트 리스트 {"PC01": sid}
     self.sid_to_pc = {} #{"sid":"PC01"}
-    self.cleanup_done=False #정리 작업을 위한 플래그
-    self.cleanup_lock=lock.Semaphore()
-    self.greenlet=None  #greenlet 저장용
+    self.cleanup_done = False
     self.main_window=main_window
     self.signal_generator = SignalGenerator()  # SignalGenerator를 속성으로 생성 
     self.signal_generator.set_account.connect(main_window.tab.set_account)
@@ -60,6 +57,9 @@ class WebSocketServer:
     self.sio.on("execution_result", self.execution_result)
   
   def connect(self, sid, environ):
+    if self.cleanup_done:
+      return False
+
     try:
       query_string = environ.get("QUERY_STRING")
       query_params = parse_qs(query_string)
@@ -77,9 +77,9 @@ class WebSocketServer:
       self.signal_generator.user_signal_client_status_label.emit("ON",computer_id)
       utils.logging.info("상태 라벨 변경 요청 완료")
       utils.logging.info(
-            f"tab_contents 키 확인: {computer_id in main_window.tab.tab_contents}"
+            f"tab_contents 키 확인: {computer_id in self.main_window.tab.tab_contents}"
         )
-      main_window.tab.tab_contents[computer_id].setup_data(self.pcList, self.sio)  #TabContents pcList setup
+      self.main_window.tab.tab_contents[computer_id].setup_data(self.pcList, self.sio)  #TabContents pcList setup
       utils.logging.info("setup_data 완료")
     except:
       utils.logging.exception(
@@ -150,74 +150,79 @@ class WebSocketServer:
       computer_id, data
     )
   
-  def cleanup(self):
-    with self.cleanup_lock:  # Lock으로 보호 (메인스레드와 그린렛이 동시 접근)
-      if self.cleanup_done:
-        return
-      self.cleanup_done = True  # Cleanup 시작
-      print("Cleanup 시작")
-      try:
-        # 클라이언트 종료 및 서버 종료 로직
-        for pc, sid in list(self.pcList.items()):
-          print(f"Disconnecting client: {pc}")
-          try:
-            self.sio.disconnect(sid)
-          except Exception as e:
-            print(f"Error disconnecting client {sid}: {e}")
-
-        if self.server.started:
-          try:
-            self.server.stop()
-            print("서버가 정상적으로 종료되었습니다.")
-          except Exception as e:
-            print(f"서버 종료 중 오류 발생: {e}")
-
-        if self.greenlet and not self.greenlet.dead:
-          try:
-            self.greenlet.kill()
-            print("Greenlet이 종료되었습니다.")
-          except Exception as e:
-            print(f"Greenlet 종료 중 오류 발생: {e}")
-      except Exception as e:
-            print(f"Cleanup 중 예외 발생: {e}")
-
-  def runServer(self, server):  # 서버 실행을 위한 함수
+  def runServer(self):
+    # 포트 바인딩에 실패하면 create_server가 소켓을 닫는다.
+    listener = socket.create_server((self.host, self.port))
     try:
-      print("서버 실행")
-      server.serve_forever()  # 서버 실행
-    except Exception as e:
-        print(f"Server error: {e}")
-    finally:
-      self.cleanup()  # Gevent Lock을 사용해 안전하게 Cleanup
+      listener.setblocking(False)
+      self.server = pywsgi.WSGIServer(listener, WSGIApp(self.sio))
+      self.server.start()
+    except Exception:
+      listener.close()
+      raise
+    utils.logging.info("서버 시작: %s:%s", self.host, self.server.server_port)
 
-# class GuiHandler:
-#   def __init__(self, main_window):
-#     self.main_window = main_window
+  def cleanup(self):
+    if self.cleanup_done:
+      return
+    self.cleanup_done = True
 
-#   def handle_cleanup(self):
-#     if self.main_window.ws_server:
-#       self.main_window.ws_server.cleanup()
-if __name__ == "__main__":
+    for pc, sid in list(self.pcList.items()):
+      try:
+        self.sio.disconnect(sid)
+      except Exception:
+        utils.logging.exception("클라이언트 연결 해제 실패: %s (sid=%s)", pc, sid)
+
+    try:
+      # 구버전 python-socketio에는 shutdown()이 없다.
+      if hasattr(self.sio, "shutdown"):
+        self.sio.shutdown()
+    except Exception:
+      utils.logging.exception("Socket.IO 백그라운드 작업 종료 실패")
+
+    if self.server is not None and self.server.started:
+      try:
+        self.server.stop()
+        utils.logging.info("서버 중지 완료")
+      except Exception:
+        utils.logging.exception("서버 중지 실패")
+
+
+def main():
   app = QApplication(sys.argv)
   app.setEffectEnabled(Qt.UI_AnimateCombo, False)
   main_window = MainWindow()
-  ws_server=WebSocketServer('192.168.50.29', 5000, main_window)
-  #웹 소켓 connet에서 발생하는 tab를 위해 main_window를 ws_server에 전달
-  #즉, gui변경이 웹 소켓에서 발생해야되는 상황.
 
+  try:
+    ws_server = WebSocketServer('192.168.50.29', 5000, main_window)
+    ws_server.runServer()
+  except Exception as e:
+    utils.logging.exception("서버 시작 실패")
+    QMessageBox.critical(None, "서버 시작 실패", str(e))
+    return 1
 
-  # 서버 실행 (Greenlet 스레드:gevent wsgi에 있는 스레드)
-  ws_server.greenlet = spawn(ws_server.runServer, ws_server.server)  
-
-  main_window.setup_server(ws_server.cleanup) 
-  main_window.show()
-
-  # PyQt 타이머로 gevent 이벤트 루프 실행
   timer = QTimer()
-  timer.timeout.connect(lambda: sleep(0.1))  # gevent 루프 실행
-  timer.start(100)  # 100ms마다 실행
 
-  sys.exit(app.exec_())
+  def process_gevent():
+    sleep(0.1)
+    if not ws_server.server.started:
+      timer.stop()
+      utils.logging.error("서버가 예기치 않게 중지되었습니다.")
+      ws_server.cleanup()
+      QMessageBox.critical(
+        main_window, "서버 중지", "서버가 중지되었습니다. 프로그램을 다시 실행해 주세요."
+      )
+
+  timer.timeout.connect(process_gevent)
+  app.aboutToQuit.connect(timer.stop)
+  app.aboutToQuit.connect(ws_server.cleanup)
+  timer.start(100)
+  main_window.show()
+  return app.exec_()
+
+
+if __name__ == "__main__":
+  sys.exit(main())
 
 
 #--해결해야 할 것들
@@ -226,4 +231,3 @@ if __name__ == "__main__":
 #3. 클라이언트 접속은 탭에서 색으로 확인 할 수 있는대 가끔 접속은 됬는대 어카운트가 안오는 경우가 있음 어카운트 정보도 표시되게 만들자.
 #4. 현재 클라이언트로 emit을 각각의 함수내에서 하니까 어떤 함수에서 어떻게 emit되는지 찾아봐야 한다. emit 하는 함수를 하나로 통합하고 어떤 함수에서의 호출로 emit이 되는지도 표시되게하자.
 #5. 현재 핑퐁을 사용하고 있는대 웹 소켓이 제공하는것으로 대체하자.
-#6. 연결 종료 함수 좀 정리하자.
