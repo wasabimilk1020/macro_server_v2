@@ -29,6 +29,7 @@ class GuiServer:
       "set_buttons": self.set_buttons,
       "set_selection": server.set_selection,
       "set_time": server.set_time,
+      "set_status_interval": server.set_status_interval,
       "set_status": server.set_status,
       "load_diamonds": server.load_diamonds,
       "set_game_server": server.set_game_server,

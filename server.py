@@ -1,5 +1,6 @@
 import base64
 import datetime
+import json
 import socket
 import sqlite3
 import sys
@@ -11,7 +12,7 @@ from gevent import pywsgi
 from socketio import Server, WSGIApp
 
 import utils
-from shared import GUI_PORT, PC_COUNT
+from shared import GUI_PORT, MAX_STATUS_MINUTES, PC_COUNT, STATUS_MINUTES
 from gui_server import GuiServer
 from schedule_manager import Scheduler
 from storage import DiamondStore, ExecutionStore
@@ -37,6 +38,9 @@ class WebSocketServer:
     self.history = ExecutionStore(Path(data_dir) / "execution_history.db")
     self.diamonds = DiamondStore(Path(data_dir) / "diamond.db")
     self.scheduler = Scheduler(self.run_scheduled, self.notify)
+
+    self.interval_file = Path(data_dir) / "status_intervals.json"
+    self.load_status_intervals()
 
     # 이벤트 핸들러 등록
     self.sio.on('connect', self.connect)
@@ -74,7 +78,43 @@ class WebSocketServer:
       "running": {pc: sorted(names) for pc, names in self.running.items()},
       "times": self.scheduler.times,
       "status": self.scheduler.status,
+      "intervals": self.scheduler.intervals.copy(),
     }
+
+  def load_status_intervals(self):
+    try:
+      saved = json.loads(self.interval_file.read_text(encoding="utf-8"))
+      if not isinstance(saved, dict):
+        raise ValueError("잘못된 상태 확인 설정")
+    except FileNotFoundError:
+      return
+    except (OSError, ValueError):
+      utils.logging.exception("상태 확인 주기 로드 실패. 기본값을 사용합니다.")
+      return
+    for pc, minutes in saved.items():
+      if pc in self.buttons_by_pc and type(minutes) is int and 1 <= minutes <= MAX_STATUS_MINUTES:
+        self.scheduler.intervals[pc] = minutes
+      else:
+        utils.logging.warning("잘못된 상태 확인 주기 pc=%s minutes=%r", pc, minutes)
+
+  def set_status_interval(self, pc_id, minutes):
+    if pc_id not in self.buttons_by_pc or type(minutes) is not int or not 1 <= minutes <= MAX_STATUS_MINUTES:
+      raise ValueError("잘못된 상태 확인 주기")
+    scheduler = self.scheduler
+    if scheduler.intervals.get(pc_id, STATUS_MINUTES) != minutes:
+      intervals = {**scheduler.intervals, pc_id: minutes}
+      temp = self.interval_file.with_suffix(".tmp")
+      try:
+        temp.write_text(json.dumps(intervals, indent=2), encoding="utf-8")
+        temp.replace(self.interval_file)
+      except OSError:
+        utils.logging.exception("상태 확인 주기 저장 실패 pc=%s", pc_id)
+        self.notify("request_failed", "상태 확인 주기를 저장하지 못했습니다.")
+        return
+      scheduler.intervals = intervals
+      if pc_id in scheduler.status:
+        scheduler.set_status(pc_id, True)
+    self.notify("status_interval", pc_id, minutes)
 
   def set_status(self, pc_id, enabled):
     self.scheduler.set_status(pc_id, enabled)

@@ -5,6 +5,8 @@ from pathlib import Path
 GUI_HOST = "127.0.0.1"
 GUI_PORT = 5001
 PC_COUNT = 8
+STATUS_MINUTES = 30
+MAX_STATUS_MINUTES = 1440
 
 # 표시 이름, 실행 시각(시). 분은 스케줄 설정 시 결정한다.
 ROUTINES = (

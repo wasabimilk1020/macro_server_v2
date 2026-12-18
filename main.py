@@ -6,7 +6,7 @@ from PyQt5.QtWidgets import QApplication, QMessageBox, QPushButton
 
 from gui_client import GuiClient
 from gui_main import MainWindow
-from shared import ROUTINES
+from shared import ROUTINES, STATUS_MINUTES
 
 
 class GuiBridge(QObject):
@@ -28,6 +28,7 @@ class GuiBridge(QObject):
       "task_finished": self.tabs.stop_animation,
       "captured_image": self.tabs.image_layout,
       "schedule_times": window.schedule_table.set_time,
+      "status_interval": lambda pc, minutes: self.tabs.tab_contents[pc].show_interval(minutes),
       "status_schedule": self.show_status_schedule,
       "diamond_changed": diamonds.refresh,
       "diamond_records": diamonds.show_records,
@@ -47,6 +48,7 @@ class GuiBridge(QObject):
       tab.account_requested.connect(server.request_account)
       tab.buttons_changed.connect(server.set_buttons)
       tab.selection_changed.connect(server.set_selection)
+      tab.interval_requested.connect(server.set_status_interval)
       tab.status_requested.connect(server.set_status)
 
     window.schedule_table.set_headers([[title for title, _ in group] for group in ROUTINES])
@@ -60,6 +62,7 @@ class GuiBridge(QObject):
     for pc, tab in self.tabs.tab_contents.items():
       self.client_status("ON" if pc in state["online"] else "OFF", pc)
       self.tabs.set_account(pc, state["accounts"].get(pc), state["selected"].get(pc, []))
+      tab.show_interval(state.get("intervals", {}).get(pc, STATUS_MINUTES))
       tab.show_status_schedule(*state["status"].get(pc, (None, None)))
       for button in state["running"].get(pc, []):
         tab.start_animation(button)

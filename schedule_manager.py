@@ -5,10 +5,7 @@ from datetime import datetime, timedelta
 import gevent
 import schedule
 
-from shared import ROUTINES
-
-
-STATUS_MINUTES = 30
+from shared import ROUTINES, STATUS_MINUTES
 
 
 class Scheduler(schedule.Scheduler):
@@ -17,6 +14,7 @@ class Scheduler(schedule.Scheduler):
     self.dispatch = dispatch
     self.notify = notify
     self.status_counts = {}
+    self.intervals = {}
     self.times = []
     self.status = {}
     self.worker = None
@@ -66,7 +64,7 @@ class Scheduler(schedule.Scheduler):
     tag = f"chkStatusSchedule_{pc_id}"
     self.clear(tag)
     if enabled:
-      job = self.every(STATUS_MINUTES).minutes.do(self._check_status, pc_id).tag(tag)
+      job = self.every(self.intervals.get(pc_id, STATUS_MINUTES)).minutes.do(self._check_status, pc_id).tag(tag)
       self._notify_next(pc_id, job.next_run)
     else:
       self.status.pop(pc_id, None)
@@ -82,4 +80,4 @@ class Scheduler(schedule.Scheduler):
     self.status_counts[pc_id] = count
     button = "아이템분해" if count == 0 else "status_check_button"
     self._dispatch(button, "status_check", pc_id)
-    self._notify_next(pc_id, datetime.now() + timedelta(minutes=STATUS_MINUTES))
+    self._notify_next(pc_id, datetime.now() + timedelta(minutes=self.intervals.get(pc_id, STATUS_MINUTES)))

@@ -2,10 +2,12 @@ from PyQt5.QtWidgets import (
   QWidget, QLabel, QVBoxLayout, QHBoxLayout, QTreeWidget,
   QTreeWidgetItem, QTabWidget, QTabBar, QHeaderView, QMenu, QPushButton,
   QMainWindow, QGroupBox, QLineEdit, QGridLayout, QSpinBox, QSizePolicy,
-  QMessageBox, QButtonGroup, QWidgetAction
+  QInputDialog, QMessageBox, QButtonGroup, QWidgetAction, QScrollArea, QSplitter
 )
-from PyQt5.QtCore import Qt, QVariantAnimation, QSignalBlocker, pyqtSignal
-from PyQt5.QtGui import QColor, QPixmap, QIcon, QMovie, QStandardItemModel
+from PyQt5.QtCore import QSize, Qt, QVariantAnimation, QSignalBlocker, pyqtSignal
+from PyQt5.QtGui import QPainter, QPen, QColor, QPixmap, QIcon, QMovie, QStandardItemModel
+from activity import ActivityPanel
+from shared import MAX_STATUS_MINUTES, STATUS_MINUTES
 from json_editor import JsonEditor
 import sys
 import json
@@ -53,11 +55,23 @@ class ImageViewer(QLabel):
     self.setPixmap(self.full_pixmap.copy(0, 0, 50, 30))
     super().leaveEvent(event)
 
+class AccountTree(QTreeWidget):
+  def resizeEvent(self, event):
+    super().resizeEvent(event)
+    self.fit_status()
+
+  def fit_status(self):
+    if self.columnCount() >= 4:
+      others = self.header().length() - self.columnWidth(3)
+      self.setColumnWidth(3, max(165, self.viewport().width() - others))
+
+
 # 탭 내부 위젯 및 레이아웃
 class TabContents(QWidget):
   command_requested = pyqtSignal(str, str, str)
   buttons_changed = pyqtSignal(str, object)
   selection_changed = pyqtSignal(str, object)
+  interval_requested = pyqtSignal(str, int)
   status_requested = pyqtSignal(str, bool)
   account_requested = pyqtSignal(str)
 
@@ -68,38 +82,43 @@ class TabContents(QWidget):
     self.rowId={} #{"아이디":rowId}
     self.tab_contents=tab_contents  # 전체 PC 명령 및 탭 접근에 사용
     
-  # QTreeWidget 생성
-    self.tree_widget = QTreeWidget()
-    self.tree_widget.setMaximumHeight(180)
-    self.tree_widget.setColumnCount(4)
-    self.tree_widget.setHeaderLabels(["", "Name", "Status", "Log"])
+    self.result_columns = []
+    self.tree_widget = AccountTree()
+    self.tree_widget.setHeaderLabels(["", "캐릭터", "최근 시각", "현재 상태"])
     self.tree_widget.setAlternatingRowColors(True)
-    
-    # 컬럼별 폭 수동 설정
-    self.tree_widget.header().setSectionResizeMode(0, QHeaderView.Fixed)  # 첫 번째 컬럼 고정
-    self.tree_widget.header().resizeSection(0, 40)
-    self.tree_widget.header().resizeSection(1, 120)
-    self.tree_widget.header().resizeSection(2, 115)
-    self.tree_widget.header().resizeSection(3, 170)
-    # 체크박스 상태 변경 이벤트 연결
+    self.tree_widget.setMinimumHeight(108)
+    self.tree_widget.setIndentation(16)
+    header = self.tree_widget.header()
+    header.setStretchLastSection(False)
+    header.setSectionResizeMode(0, QHeaderView.Fixed)
+    header.resizeSection(0, 44)
+    header.resizeSection(1, 155)
+    header.resizeSection(2, 145)
+    header.setSectionResizeMode(3, QHeaderView.Fixed)
     self.tree_widget.itemChanged.connect(self.on_check_allOrnot)
-    
-  # 버튼 및 이미지 레이아웃
+
     self.setup_buttons()
+    self.activity = ActivityPanel(self)
+    self.activity.update_tree()
+    self.buttons_changed.connect(self.activity.update_tree)
     self.json_editor = JsonEditor(self.tab_name, self.tab_container, self)
     self.json_editor.setFixedWidth(350)
 
-  # 레이아웃 설정
-    #탭 영역은 왼쪽 트리뷰+버튼과 오른쪽 json_editor로 나뉘어짐
-    self.tab_layout = QHBoxLayout()
-    self.left_tab_layout = QVBoxLayout()  #트리뷰, sum_label, 버튼(안에 이미지 레이아웃)
-    self.left_tab_layout.addWidget(self.tree_widget)
-    self.left_tab_layout.addWidget(self.button_panel)
-    #이 레프트 탭 레이아웃도 어떤 클래스로 감싸서 하나의 위젯으로 만들 수 있을 것 같은데...
-    self.tab_layout.addLayout(self.left_tab_layout, 1)
-    self.tab_layout.addWidget(self.json_editor, 0)
-      
-    self.setLayout(self.tab_layout)
+    self.button_scroll = QScrollArea()
+    self.button_scroll.setFrameShape(QScrollArea.NoFrame)
+    self.button_scroll.setWidgetResizable(True)
+    self.button_scroll.setWidget(self.button_panel)
+    self.button_scroll.setMinimumHeight(135)
+    self.sections = QSplitter(Qt.Vertical)
+    self.sections.setChildrenCollapsible(False)
+    self.sections.addWidget(self.tree_widget)
+    self.sections.addWidget(self.activity)
+    self.sections.addWidget(self.button_scroll)
+    self.sections.setSizes([174, 142, 452])
+    self.tab_layout = QHBoxLayout(self)
+    self.tab_layout.setContentsMargins(6, 6, 6, 4)
+    self.tab_layout.addWidget(self.sections, 1)
+    self.tab_layout.addWidget(self.json_editor)
 
   def on_check_allOrnot(self, item, column):
     if column != 0:
@@ -108,6 +127,10 @@ class TabContents(QWidget):
       with QSignalBlocker(self.tree_widget):
         for row in self.rowId.values():
           row.setCheckState(0, item.checkState(0))
+    elif self.header_item is not None:
+      with QSignalBlocker(self.tree_widget):
+        all_checked = len(self.selected_names()) == len(self.rowId)
+        self.header_item.setCheckState(0, Qt.Checked if all_checked else Qt.Unchecked)
     self.selection_changed.emit(self.tab_name, self.selected_names())
 
   def selected_names(self):
@@ -137,6 +160,11 @@ class TabContents(QWidget):
     self.client_status_horizontal.setAlignment(Qt.AlignLeft)
     self.client_status_horizontal.addWidget(self.status_check_label)
     self.client_status_horizontal.addWidget(self.run_btn)
+    self.interval_btn = QPushButton()
+    self.interval_btn.setToolTip("이 PC의 상태 확인 주기 설정")
+    self.interval_btn.clicked.connect(self.edit_interval)
+    self.show_interval(STATUS_MINUTES)
+    self.client_status_horizontal.addWidget(self.interval_btn)
 
     #reset and Set Account buttons
     self.reset_button = QPushButton("reset")
@@ -166,6 +194,8 @@ class TabContents(QWidget):
 
     #메인 레이아웃에 세팅
     self.tabContents_layout=QVBoxLayout() #여기서는 이게 main layout이다. 이게 main gui에서 원하는 곳에 위치하면된다
+    self.tabContents_layout.setContentsMargins(0, 2, 0, 0)
+    self.tabContents_layout.setSpacing(3)
     self.tabContents_layout.addLayout(self.status_reset_btn_layout)
     self.tabContents_layout.addWidget(self.dungeon_group_btn_layout)
     self.tabContents_layout.addWidget(self.routine_group_btn_layout)
@@ -178,6 +208,18 @@ class TabContents(QWidget):
     self.button_panel.setLayout(self.tabContents_layout)
     self.load_buttons()  #default button 생성
 
+  def show_interval(self, minutes):
+    self.interval_minutes = minutes
+    self.interval_btn.setText(f"{minutes}분")
+
+  def edit_interval(self):
+    minutes, ok = QInputDialog.getInt(
+      self, f"{self.tab_name} 상태 확인", "실행 주기(분)",
+      self.interval_minutes, 1, MAX_STATUS_MINUTES
+    )
+    if ok and minutes != self.interval_minutes:
+      self.interval_requested.emit(self.tab_name, minutes)
+
   def checkStatusRun(self, checked):
     self.status_requested.emit(self.tab_name, checked)
 
@@ -189,16 +231,47 @@ class TabContents(QWidget):
     with QSignalBlocker(self.run_btn):
       self.run_btn.setChecked(checked)
     self.run_btn.setText("ON" if checked else "OFF")
-    index = self.tab_container.indexOf(self)
-    if index != -1:
-      mark = "✅" if checked else "❌"
-      self.tab_container.setTabText(index, f"{mark} {self.tab_name}")
+    self.update_tab_status()
     self.update_status_header()
+
+  def update_tab_status(self):
+    index = self.tab_container.indexOf(self)
+    if index < 0:
+      return
+    error = any(row.childCount() for row in self.rowId.values())
+    checking = bool(self.status_message)
+    # 상태 확인과 접속은 아이콘, 오류는 탭 글자색으로 표시한다.
+    pixmap = QPixmap(56, 32)
+    pixmap.setDevicePixelRatio(2)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    muted = QColor('#98a2af')
+    green = QColor('#158457')
+    red = QColor('#cb3b39')
+    painter.setPen(QPen(green if checking else muted, 2))
+    if checking:
+      painter.drawLine(1, 8, 5, 12)
+      painter.drawLine(5, 12, 12, 4)
+    else:
+      painter.drawLine(2, 8, 11, 8)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(green if self.is_online else red)
+    painter.drawEllipse(15, 3, 10, 10)
+    painter.end()
+    self.tab_container.setTabIcon(index, QIcon(pixmap))
+    bar = self.tab_container.tabBar()
+    bar.setTabTextColor(index, red if error else bar.palette().windowText().color())
+    self.tab_container.setTabToolTip(index, ' · '.join([
+      '상태 확인 ON' if checking else '상태 확인 OFF',
+      '접속 중' if self.is_online else '미접속',
+      '오류 있음' if error else '오류 없음'
+    ]))
 
   def update_status_header(self):
     if self.header_item is None:
       return
-    self.header_item.setText(2, "statusChk time:" if self.status_message else "")
+    self.header_item.setText(2, "다음 상태 확인" if self.status_message else "")
     self.header_item.setText(3, self.status_message)
     for col in (2, 3):
       self.header_item.setTextAlignment(col, Qt.AlignHCenter)
@@ -235,7 +308,7 @@ class TabContents(QWidget):
  
   def create_button(self, grid_layout, button_configs):
     grid_layout.setSpacing(3)
-    grid_layout.setContentsMargins(5, 5, 5, 5)
+    grid_layout.setContentsMargins(4, 1, 4, 2)
 
     while grid_layout.count():
       item = grid_layout.takeAt(0)
@@ -303,7 +376,7 @@ class TabContents(QWidget):
           menu = QMenu(group_btn)
           group_btn.setMenu(menu)
           subgroup_menus[subgroup] = group_btn, menu
-          grid_layout.addWidget(group_btn, i // 6, i % 6)
+          grid_layout.addWidget(group_btn, i // 8, i % 8)
           i += 1
 
         group_btn, menu = subgroup_menus[subgroup]
@@ -316,7 +389,7 @@ class TabContents(QWidget):
 
         self.button_widgets[button_name].clicked.connect(menu.close)
       else:
-        grid_layout.addWidget(widget, i // 6, i % 6)
+        grid_layout.addWidget(widget, i // 8, i % 8)
         i += 1
 
   def create_on_off_button(self, name, on_name, off_name):
@@ -470,17 +543,19 @@ class TabContents(QWidget):
 
   #트리뷰 Status and Log 초기화 핸들러
   def reset_status_and_log(self):
-    for row_id in self.rowId.values():
-      row_id.setText(2,"")
-      row_id.setText(3,"")
-      row_id.takeChildren()
-      # 특정 탭 이름만 빨간색으로 변경
-      tab_index = self.tab_container.indexOf(self.tab_contents[self.tab_name])  # 현재 탭의 인덱스 가져오기
-      # tab_index = self.tab_container.indexOf(self.tab_content)  # 현재 탭의 인덱스 가져오기
-      row_id.setCheckState(0,Qt.Checked)
-      if tab_index != -1:  # 유효한 인덱스라면
-        self.tab_container.tabBar().setTabTextColor(tab_index, QColor("black"))
-  
+    with QSignalBlocker(self.tree_widget):
+      for row in self.rowId.values():
+        row.setText(2, "")
+        row.setText(3, "")
+        row.setToolTip(3, "")
+        row.takeChildren()
+        row.setCheckState(0, Qt.Checked)
+      if self.header_item is not None:
+        self.header_item.setCheckState(0, Qt.Checked)
+    self.selection_changed.emit(self.tab_name, self.selected_names())
+    self.activity.show_all()
+    self.update_tab_status()
+
   def set_account_fct(self):
     self.account_requested.emit(self.tab_name)
 
@@ -519,7 +594,9 @@ class Tab(QWidget):
   def __init__(self, tab_count):
     super().__init__()
     self.tab_container = QTabWidget()
+    self.tab_container.setIconSize(QSize(28, 16))
     self.tab_layout = QVBoxLayout()
+    self.tab_layout.setContentsMargins(0, 0, 0, 0)
     self.nameList=[]
     self.character_list=None
     
@@ -542,63 +619,35 @@ class Tab(QWidget):
     self.setLayout(self.tab_layout)
     self.image_widgets={}
 
-  def setup_character_list(self, PC_id):
-    pass
-    # self.character_list=character_list
-    # self.tab_contents[PC_id].setup_character_list(character_list)  #버튼 클래스 초기화
-
-  def create_tabs(self, tab_count, tab_container):  
+  def create_tabs(self, tab_count, tab_container):
     for i in range(1, tab_count + 1):
       tab_name = f"PC{i:02d}"
-      tab = TabContents(tab_name, tab_container, self.tab_contents) #TabContents를 생성 하면서 self.tab_contents를 넘겨주는게 대게 이상한대 형태가..
-      #왜 self.tab_contents를 넘겨 줘야 하는지 정확히 알았음 안에서 모든 클라언트에게 명령을 내리는 부분이 있음 show_context_menu
-      tab_container.addTab(tab, QIcon("./emoji/red_circle.png"), tab_name)
+      tab = TabContents(tab_name, tab_container, self.tab_contents)
+      tab_container.addTab(tab, tab_name)
       self.tab_contents[tab_name] = tab
-      print("tab_contents: ", self.tab_contents)
-  
+      tab.update_tab_status()
+
   def addLog(self, log, name, time, status_msg, PC_id):
-    if PC_id not in self.tab_contents:
-      print(f"없는 PC_id: {PC_id}")
+    tab = self.tab_contents.get(PC_id)
+    if tab is None:
+      utils.logging.warning("등록되지 않은 PC 로그: %s", PC_id)
       return
-    #self.tab_contents[PC_id].rowId[name] 이 부분이 반복되니까 변수 담아서 처리하자 
-    #플래그가 0이면 에러 1이면 상태 메세지로 처리하자
-    if status_msg==0:
-      if(name in self.tab_contents[PC_id].rowId):  
-        self.tab_contents[PC_id].rowId[name].setText(3,"O")
-        self.tab_contents[PC_id].rowId[name].setTextAlignment(2,Qt.AlignHCenter)
-        self.tab_contents[PC_id].rowId[name].addChild(QTreeWidgetItem(self.tab_contents[PC_id].rowId[name],["","",time,log]))  
-        # 특정 탭 이름만 빨간색으로 변경
-        tab_index = self.tab_container.indexOf(self.tab_contents[PC_id])  # 현재 탭의 인덱스 가져오기
-        if tab_index != -1:  # 유효한 인덱스라면
-          self.tab_container.tabBar().setTabTextColor(tab_index, QColor("red"))
-      else:
-        print("없는 아이디")
-    elif status_msg in (1, 2):
-      if name in self.tab_contents[PC_id].rowId:
-        row = self.tab_contents[PC_id].rowId[name]
-
-        row.setText(2, time)
-        row.setText(3, log)
-        row.setTextAlignment(2, Qt.AlignHCenter)
-
-        if status_msg == 2:
-          for i in reversed(range(row.childCount())):
-            if row.child(i).text(3) == "사냥 멈춰있음":
-              row.takeChild(i)
-
-          # 해당 PC에 남아 있는 오류 확인
-          if not any(
-            item.childCount()
-            for item in self.tab_contents[PC_id].rowId.values()
-          ):
-            tab_index = self.tab_container.indexOf(self.tab_contents[PC_id])
-
-            if tab_index != -1:
-              self.tab_container.tabBar().setTabTextColor(
-                tab_index, QColor("black")
-              )
-      else:
-        print("없는 아이디")
+    name, log = str(name), str(log)
+    row = tab.rowId.get(name)
+    if row is None:
+      return
+    row.setText(2, time)
+    row.setText(3, log)
+    row.setToolTip(3, log)
+    if status_msg == 0:
+      child = QTreeWidgetItem(row, ["", "", time, log])
+      child.setToolTip(3, log)
+      tab.update_tab_status()
+    elif status_msg == 2:
+      for i in reversed(range(row.childCount())):
+        if row.child(i).text(3) == "사냥 멈춰있음":
+          row.takeChild(i)
+      tab.update_tab_status()
 
   def set_account(self, PC_id, character_list, selected=None):
     tab = self.tab_contents[PC_id]
@@ -609,8 +658,10 @@ class Tab(QWidget):
       tab.character_list = character_list
       tab.header_item = None
       if character_list is None:
+        tab.activity.show_all()
+        tab.update_tab_status()
         return
-      tab.header_item = QTreeWidgetItem([""])
+      tab.header_item = QTreeWidgetItem(["", "전체 선택"])
       tab.header_item.setFlags(tab.header_item.flags() | Qt.ItemIsUserCheckable)
       selected = set(character_list if selected is None else selected)
       all_selected = len(selected) == len(character_list)
@@ -618,15 +669,17 @@ class Tab(QWidget):
       tab.tree_widget.addTopLevelItem(tab.header_item)
       for index, name in enumerate(character_list, 1):
         row = QTreeWidgetItem(["", f"{index}. {name}"])
+        row.setData(1, Qt.UserRole, name)
         row.setFlags(row.flags() | Qt.ItemIsUserCheckable)
         row.setCheckState(0, Qt.Checked if name in selected else Qt.Unchecked)
         tab.tree_widget.addTopLevelItem(row)
         tab.rowId[name] = row
       tab.update_status_header()
 
-    index = self.tab_container.indexOf(tab)
-    if index != -1:
-      self.tab_container.tabBar().setTabTextColor(index, QColor("black"))
+    if tab.activity.character and tab.activity.character not in tab.rowId:
+      tab.activity.show_all()
+    tab.activity.update_tree()
+    tab.update_tab_status()
 
   def client_status_label(self, status, PC_id):
     tab = self.tab_contents[PC_id]
@@ -634,15 +687,8 @@ class Tab(QWidget):
     if not tab.is_online and tab.restart_dialog is not None:
       tab.restart_dialog.reject()
 
-    tab_index = self.tab_container.indexOf(self.tab_contents[PC_id])  # 현재 탭의 인덱스 가져오기
+    tab.update_tab_status()
 
-    if status=="ON":
-      if tab_index != -1:  # 유효한 인덱스라면
-        self.tab_container.setTabIcon(tab_index, QIcon("./emoji/green_circle.png"))
-    else:
-      if tab_index != -1:  # 유효한 인덱스라면
-        self.tab_container.setTabIcon(tab_index, QIcon("./emoji/red_circle.png"))
-  
   def start_animation(self, btn_name, computer_id):
     self.tab_contents[computer_id].start_animation(btn_name)
 

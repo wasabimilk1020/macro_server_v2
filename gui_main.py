@@ -1,68 +1,59 @@
-from PyQt5.QtWidgets import QMainWindow, QVBoxLayout, QHBoxLayout, QGroupBox, QWidget,QPushButton,QMessageBox
 from PyQt5.QtCore import Qt
-from shared import PC_COUNT
-import tab
-import schedule_table
+from PyQt5.QtWidgets import (
+  QHBoxLayout, QMainWindow, QMessageBox, QPushButton, QSplitter, QTabWidget,
+  QVBoxLayout, QWidget
+)
+
 from diamond_status import DiamondStatus
-from PyQt5.QtWidgets import QTabWidget
 from execution_history import ExecutionHistory
+from schedule_table import ScheduleTable
+from shared import PC_COUNT
+from tab import Tab
+
 
 class MainWindow(QMainWindow):
   def __init__(self):
     super().__init__()
     self.setWindowTitle("Lineage2M")
-    self.setGeometry(1920, 800, 960, 1080)
-    self.setFixedWidth(960)
+    self.setGeometry(1920, 880, 1080, 1000)
 
-#---main_vbox top 
-    #Account, Log, and json 위젯과 레이아웃
-    self.main_top_groupBox = QGroupBox("Account and Log")
-    self.main_top_widget_layout=QVBoxLayout()
-    self.tab = tab.Tab(tab_count=PC_COUNT)
-    self.main_top_widget_layout.addWidget(self.tab)
-    self.main_top_groupBox.setLayout(self.main_top_widget_layout)
-
-#---main_vbox bottom 
-    self.main_bottom_hbox = QHBoxLayout()  # 메인 아래 레이아웃
-
-    # 스케쥴 테이블 위젯과 레이아웃
-    self.main_bottom_left_groupBox = QGroupBox("Schedule")
-    self.main_bottom_left_groupBox.setMaximumHeight(290)
-    self.schedule_layout = QVBoxLayout()
-    self.schedule_table=schedule_table.ScheduleTable()
-    self.schedule_layout.addWidget(self.schedule_table)
-    self.schedule_set_btn = QPushButton("스케줄 설정")
-    self.schedule_set_btn.setFixedWidth(100)
-    self.schedule_layout.addWidget(self.schedule_set_btn, alignment=Qt.AlignCenter)
-    self.main_bottom_left_groupBox.setLayout(self.schedule_layout)
-    self.main_bottom_hbox.addWidget(self.main_bottom_left_groupBox, 1)
-
-    
-    self.main_bottom_right_tabs = QTabWidget()
-    self.main_bottom_right_tabs.setMaximumHeight(290)
-
-    #실행 로그
+    self.tab = Tab(tab_count=PC_COUNT)
     self.execution_history = ExecutionHistory(self.tab.tab_contents)
-    self.main_bottom_right_tabs.addTab(self.execution_history, "실행 이력")
 
-    # 다이아 현황
+    self.main_bottom_right_tabs = QTabWidget()
+    schedule_page = QWidget()
+    self.schedule_layout = QHBoxLayout(schedule_page)
+    self.schedule_table = ScheduleTable()
+    self.schedule_set_btn = QPushButton("스케줄 설정")
+    self.schedule_layout.addWidget(self.schedule_table, 1)
+    self.schedule_layout.addWidget(self.schedule_set_btn)
     self.diamond_status = DiamondStatus(self.tab.tab_contents.keys())
+    self.main_bottom_right_tabs.addTab(schedule_page, "스케줄")
+    self.main_bottom_right_tabs.addTab(self.diamond_status, "다이아 현황")
 
-    self.main_bottom_right_tabs.addTab(
-      self.diamond_status, "다이아 현황"
-    )
+    self.splitter = QSplitter(Qt.Vertical)
+    self.splitter.setChildrenCollapsible(False)
+    self.splitter.addWidget(self.tab)
+    self.splitter.addWidget(self.main_bottom_right_tabs)
+    self.splitter.setStretchFactor(0, 1)
+    self.splitter.setStretchFactor(1, 0)
+    self.main_bottom_right_tabs.setMinimumHeight(120)
+    self.bottom_heights = [122, 370]
+    self.splitter.setSizes([780, self.bottom_heights[0]])
+    self.main_bottom_right_tabs.currentChanged.connect(self.resize_bottom)
 
-    self.main_bottom_hbox.addWidget(self.main_bottom_right_tabs, 1)
-
-    
-    
-#---main_vbox 세팅
     self.main_widget = QWidget()
-    self.main_vbox = QVBoxLayout()
-    self.main_vbox.addWidget(self.main_top_groupBox)
-    self.main_vbox.addLayout(self.main_bottom_hbox)
-    self.main_widget.setLayout(self.main_vbox)
+    self.main_vbox = QVBoxLayout(self.main_widget)
+    self.main_vbox.setContentsMargins(10, 6, 10, 6)
+    self.main_vbox.addWidget(self.execution_history)
+    self.main_vbox.addWidget(self.splitter, 1)
     self.setCentralWidget(self.main_widget)
+
+  def resize_bottom(self, index):
+    sizes = self.splitter.sizes()
+    self.bottom_heights[1 - index] = sizes[1]
+    height = self.bottom_heights[index]
+    self.splitter.setSizes([sum(sizes) - height, height])
 
   def closeEvent(self, event):
     reply = QMessageBox.question(
@@ -78,6 +69,3 @@ class MainWindow(QMainWindow):
 if __name__ == "__main__":
   from main import main
   raise SystemExit(main())
-
-#이미지전송 해쉬 값도 같이 보내서 클라에서 확인하자 서버에서는 확인하지 말고 클라에서 확인해서 틀리면 로그 발생시키자
-#이미지가 지금은 그냥 ui에서 커지는데 뭔가 말풍선 처럼 나와서 커지게 할 수 있을 것 같은데...

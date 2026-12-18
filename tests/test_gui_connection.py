@@ -70,6 +70,50 @@ class GuiConnectionTest(unittest.TestCase):
     self.wait(lambda: client.ready)
     return win, client
 
+  def test_interval_button_and_reconnect(self):
+    win, client = self.connect_gui()
+    tab = win.tab.tab_contents["PC01"]
+    self.assertEqual(tab.interval_btn.text(), "30분")
+    with patch("tab.QInputDialog.getInt", return_value=(15, True)):
+      tab.interval_btn.click()
+    self.wait(lambda: tab.interval_btn.text() == "15분")
+    scheduler = self.ws.scheduler
+    tag = "chkStatusSchedule_PC01"
+    self.assertFalse(scheduler.get_jobs(tag))
+    tab.run_btn.click()
+    self.wait(lambda: tab.status_message)
+    job = scheduler.get_jobs(tag)[0]
+    self.assertEqual(job.interval, 15)
+    scheduler.status_counts["PC01"] = 2
+    client.set_status_interval("PC01", 12)
+    self.wait(lambda: tab.interval_btn.text() == "12분")
+    new_job, = scheduler.get_jobs(tag)
+    self.assertEqual(new_job.interval, 12)
+    self.assertIn(new_job.next_run.strftime("%H:%M:%S"), tab.status_message)
+    self.assertIn("아이템분해", tab.status_message)
+    self.assertEqual(win.tab.tab_contents["PC02"].interval_minutes, 30)
+    client.close()
+    self.wait(lambda: self.gui.peer is None)
+    other, _ = self.connect_gui()
+    self.assertEqual(other.tab.tab_contents["PC01"].interval_minutes, 12)
+    self.assertEqual(scheduler.get_jobs(tag), [new_job])
+    scheduler.intervals.clear()
+    self.ws.load_status_intervals()
+    self.assertEqual(scheduler.intervals, {"PC01": 12})
+
+  def test_failed_interval_change_keeps_job(self):
+    self.ws.set_status("PC01", True)
+    scheduler = self.ws.scheduler
+    tag = "chkStatusSchedule_PC01"
+    job, = scheduler.get_jobs(tag)
+    for value in (False, 0, -1, 1441, "15", 3.1):
+      with self.assertRaises(ValueError):
+        self.ws.set_status_interval("PC01", value)
+    with patch.object(Path, "replace", side_effect=OSError):
+      self.ws.set_status_interval("PC01", 15)
+    self.assertEqual(scheduler.get_jobs(tag), [job])
+    self.assertEqual(scheduler.intervals, {})
+
   def test_reopen_restores_state_without_reregistering_jobs(self):
     win, client = self.connect_gui()
     tab = win.tab.tab_contents["PC01"]

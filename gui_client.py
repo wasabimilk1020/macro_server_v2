@@ -108,6 +108,7 @@ class GuiClient(QObject):
   send_command = partialmethod(send, "send_command")
   set_buttons = partialmethod(send, "set_buttons")
   set_selection = partialmethod(send, "set_selection")
+  set_status_interval = partialmethod(send, "set_status_interval")
   set_status = partialmethod(send, "set_status")
   set_time = partialmethod(send, "set_time")
   load_diamonds = partialmethod(send, "load_diamonds")

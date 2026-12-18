@@ -61,15 +61,24 @@ class ExecutionHistory(QWidget):
     self.today_btn.clicked.connect(self.go_today)
     self.refresh_btn = QPushButton('갱신')
     self.refresh_btn.clicked.connect(self.refresh)
-    self.delete_btn = QPushButton('전체 삭제')
+    self.overview_btn = QPushButton('전체 PC 이력')
+    self.overview_btn.clicked.connect(self.show_overview)
+    self.delete_btn = QPushButton('이력 전체 삭제')
     self.delete_btn.clicked.connect(self.delete_history)
 
     top = QHBoxLayout()
     top.setSpacing(3)
+    title = QLabel('Account & Log')
+    title.setStyleSheet('font-weight: 600; font-size: 15px')
+    top.addWidget(title)
+    top.addSpacing(12)
+    top.addWidget(QLabel('실행일'))
     top.addWidget(self.date_edit)
     top.addWidget(self.today_btn)
     top.addWidget(self.refresh_btn)
-    top.addStretch(1)
+    top.addWidget(self.overview_btn)
+    self.info_label = QLabel()
+    top.addWidget(self.info_label, 1)
     top.addWidget(self.delete_btn)
 
     self.table = QTableWidget()
@@ -87,14 +96,15 @@ class ExecutionHistory(QWidget):
     self.table.setColumnWidth(0, 95)
     self.table.cellDoubleClicked.connect(self.show_detail)
 
-    self.info_label = QLabel()
-    self.info_label.setWordWrap(True)
-    layout = QVBoxLayout(self)
-    layout.setContentsMargins(5, 5, 5, 5)
-    layout.setSpacing(3)
-    layout.addLayout(top)
-    layout.addWidget(self.table, 1)
-    layout.addWidget(self.info_label)
+    self.overview = QDialog(self)
+    self.overview.resize(920, 560)
+    overview_layout = QVBoxLayout(self.overview)
+    overview_layout.addWidget(self.table)
+    overview_layout.addWidget(QLabel(
+      '성공/대상 · * 기록된 캐릭터 기준 · 더블클릭하면 상세 이력이 열립니다.'
+    ))
+    top.setContentsMargins(0, 0, 0, 0)
+    self.setLayout(top)
 
     self.refresh_timer = QTimer(self)
     self.refresh_timer.setSingleShot(True)
@@ -103,7 +113,15 @@ class ExecutionHistory(QWidget):
     self.day_timer = QTimer(self)
     self.day_timer.timeout.connect(self.check_date)
     self.day_timer.start(30000)
-    self.date_edit.dateChanged.connect(self.refresh)
+    self.date_edit.dateChanged.connect(self.change_date)
+
+  def show_overview(self):
+    self.overview.setWindowTitle(f'전체 PC 실행 이력 · {self.selected_date()}')
+    self.overview.open()
+
+  def change_date(self):
+    self.show_records(self.selected_date(), [])
+    self.refresh()
 
   def selected_date(self):
     d = self.date_edit.date()
@@ -116,8 +134,10 @@ class ExecutionHistory(QWidget):
 
   def go_today(self, *args):
     self.check_date()
-    self.date_edit.setDate(QDate.currentDate())
-    self.refresh()
+    if self.selected_date() == self.today:
+      self.refresh()
+    else:
+      self.date_edit.setDate(QDate.currentDate())
 
   def check_date(self):
     today = date.today()
@@ -132,7 +152,7 @@ class ExecutionHistory(QWidget):
         self.date_edit.setDate(QDate.currentDate())
     finally:
       self.date_edit.blockSignals(False)
-    self.refresh()
+    self.change_date()
 
   def showEvent(self, event):
     super().showEvent(event)
@@ -149,9 +169,16 @@ class ExecutionHistory(QWidget):
   def show_records(self, day, records):
     if day != self.selected_date():
       return
+    self.info_label.clear()
+    self.overview.setWindowTitle(f'전체 PC 실행 이력 · {day}')
+    by_pc = {pc: [] for pc in self.pc_ids}
     self.day_records = {}
     for r in records:
       self.day_records.setdefault((r[1], r[3]), []).append(r)
+      if r[1] in by_pc:
+        by_pc[r[1]].append(r)
+    for pc, tab in self.tab_contents.items():
+      tab.activity.set_records(day, by_pc[pc])
 
     buttons = []
     configured = {}
@@ -206,8 +233,6 @@ class ExecutionHistory(QWidget):
           self.table.setItem(row, col, item)
     finally:
       self.table.setUpdatesEnabled(True)
-    self.info_label.setText('성공/대상 · 초록: 완료 · 빨강: 실패 · 노랑: 일부/미확인\n'
-                            '- 미실행 · * 기록된 대상만 집계 · 더블 클릭: 상세')
 
   def show_detail(self, row, col):
     if col == 0:
