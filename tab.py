@@ -600,23 +600,28 @@ class Tab(QWidget):
       else:
         print("없는 아이디")
 
-  def set_account(self, PC_id,character_list):
+  def set_account(self, PC_id, character_list, selected=None):
     tab = self.tab_contents[PC_id]
     # 서버가 새 계정 수신 시 전체 선택을 초기화하므로 행 생성 중 중간 상태는 보내지 않는다.
     with QSignalBlocker(tab.tree_widget):
       tab.rowId.clear()
       tab.tree_widget.clear()
+      tab.character_list = character_list
+      tab.header_item = None
+      if character_list is None:
+        return
       tab.header_item = QTreeWidgetItem([""])
       tab.header_item.setFlags(tab.header_item.flags() | Qt.ItemIsUserCheckable)
-      tab.header_item.setCheckState(0, Qt.Checked)
+      selected = set(character_list if selected is None else selected)
+      all_selected = len(selected) == len(character_list)
+      tab.header_item.setCheckState(0, Qt.Checked if all_selected else Qt.Unchecked)
       tab.tree_widget.addTopLevelItem(tab.header_item)
       for index, name in enumerate(character_list, 1):
         row = QTreeWidgetItem(["", f"{index}. {name}"])
         row.setFlags(row.flags() | Qt.ItemIsUserCheckable)
-        row.setCheckState(0, Qt.Checked)
+        row.setCheckState(0, Qt.Checked if name in selected else Qt.Unchecked)
         tab.tree_widget.addTopLevelItem(row)
         tab.rowId[name] = row
-      tab.character_list = character_list
       tab.update_status_header()
 
     index = self.tab_container.indexOf(tab)

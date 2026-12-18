@@ -2,13 +2,17 @@ import base64
 import datetime
 import socket
 import sqlite3
+import sys
 from pathlib import Path
 from urllib.parse import parse_qs
 
+import gevent
 from gevent import pywsgi
 from socketio import Server, WSGIApp
 
 import utils
+from shared import GUI_PORT, PC_COUNT
+from gui_server import GuiServer
 from schedule_manager import Scheduler
 from storage import DiamondStore, ExecutionStore
 
@@ -26,6 +30,7 @@ class WebSocketServer:
     self.cleanup_done = False
     self.buttons_by_pc = {}
     self.selected_by_pc = {}
+    self.running = {pc: set() for pc in buttons_by_pc}
     for pc_id, groups in buttons_by_pc.items():
       self.set_buttons(pc_id, groups)
 
@@ -60,6 +65,19 @@ class WebSocketServer:
   def set_selection(self, pc_id, names):
     if pc_id in self.characters_by_pc:
       self.selected_by_pc[pc_id] = tuple(names)
+
+  def gui_snapshot(self):
+    return {
+      "online": list(self.pcList),
+      "accounts": self.characters_by_pc,
+      "selected": self.selected_by_pc,
+      "running": {pc: sorted(names) for pc, names in self.running.items()},
+      "times": self.scheduler.times,
+      "status": self.scheduler.status,
+    }
+
+  def set_status(self, pc_id, enabled):
+    self.scheduler.set_status(pc_id, enabled)
 
   def set_time(self):
     available = {name for buttons in self.buttons_by_pc.values() for name in buttons}
@@ -132,6 +150,7 @@ class WebSocketServer:
 
     sent = self._emit_to_client(computer_id, event, data, source, btn_name)
     if sent and event == "button_schedule":
+      self.running[computer_id].add(btn_name)
       self.notify("command_sent", btn_name, computer_id)
     return sent
 
@@ -163,6 +182,7 @@ class WebSocketServer:
     del self.pcList[computer_id]
     self.characters_by_pc.pop(computer_id, None)
     self.selected_by_pc.pop(computer_id, None)
+    self.running[computer_id].clear()
     utils.logging.info("연결 해제 pc=%s reason=%s", computer_id, reason)
     self.notify("client_status", "OFF", computer_id)
 
@@ -204,6 +224,7 @@ class WebSocketServer:
     computer_id = self.sid_to_pc.get(sid)
     if computer_id is None:
       return
+    self.running[computer_id].discard(btn_name)
     self.notify("task_finished", btn_name, computer_id)
 
   def captured_image(self, sid, data):
@@ -330,13 +351,45 @@ class WebSocketServer:
         utils.logging.exception("서버 중지 실패")
 
 
-if __name__ == "__main__":
-  # 기존 실행 명령(python server.py)도 같은 프로그램을 시작한다.
-  from main import main
-  raise SystemExit(main(WebSocketServer))
+def load_buttons():
+  buttons = {}
+  for index in range(1, PC_COUNT + 1):
+    pc = f"PC{index:02d}"
+    try:
+      buttons[pc] = utils.load_button_json(f"json_files/PC_buttons/{pc}_btn.json")
+    except (OSError, ValueError):
+      utils.logging.exception("%s 버튼 설정을 읽지 못했습니다.", pc)
+      buttons[pc] = {}
+  return buttons
 
-#--해결해야 할 것들
-#1. gui와 서버를 확실히 분리하자
-#2. 나머지는 어떻게 할 지 생각해보자.
-#3. 클라이언트 접속은 탭에서 색으로 확인 할 수 있는대 가끔 접속은 됬는대 어카운트가 안오는 경우가 있음 어카운트 정보도 표시되게 만들자.
-#5. 현재 핑퐁을 사용하고 있는대 웹 소켓이 제공하는것으로 대체하자.
+
+def main(host="192.168.50.29", port=5000, gui_port=GUI_PORT):
+  server = gui = None
+  try:
+    server = WebSocketServer(host, port, buttons_by_pc=load_buttons())
+    server.runServer()
+    gui = GuiServer(server, gui_port)
+    gui.start()
+    print(f"서버 실행 중 {host}:{server.server.server_port} / GUI 포트 {gui.listener.server_port}"
+          " (종료 Ctrl+C)", flush=True)
+    while server.server.started and gui.listener.started:
+      gevent.sleep(1)
+    utils.logging.error("서버가 예기치 않게 중지되었습니다.")
+    return 1
+  except KeyboardInterrupt:
+    return 0
+  except Exception as exc:
+    utils.logging.exception("서버 실행 실패")
+    print(f"서버 실행 실패: {exc}", file=sys.stderr)
+    return 1
+  finally:
+    try:
+      if gui is not None:
+        gui.stop()
+    finally:
+      if server is not None:
+        server.cleanup()
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())

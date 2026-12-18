@@ -1,5 +1,6 @@
 from PyQt5.QtWidgets import QMainWindow, QVBoxLayout, QHBoxLayout, QGroupBox, QWidget,QPushButton,QMessageBox
 from PyQt5.QtCore import Qt
+from shared import PC_COUNT
 import tab
 import schedule_table
 from diamond_status import DiamondStatus
@@ -17,7 +18,7 @@ class MainWindow(QMainWindow):
     #Account, Log, and json 위젯과 레이아웃
     self.main_top_groupBox = QGroupBox("Account and Log")
     self.main_top_widget_layout=QVBoxLayout()
-    self.tab = tab.Tab(tab_count=8)
+    self.tab = tab.Tab(tab_count=PC_COUNT)
     self.main_top_widget_layout.addWidget(self.tab)
     self.main_top_groupBox.setLayout(self.main_top_widget_layout)
 
@@ -65,7 +66,7 @@ class MainWindow(QMainWindow):
 
   def closeEvent(self, event):
     reply = QMessageBox.question(
-      self, '확인', '프로그램을 종료하시겠습니까?',
+      self, '확인', '관리 화면을 닫으시겠습니까? 서버와 예약 작업은 계속 실행됩니다.',
       QMessageBox.Yes | QMessageBox.No, QMessageBox.No
     )
     if reply == QMessageBox.Yes:
@@ -76,7 +77,7 @@ class MainWindow(QMainWindow):
 
 if __name__ == "__main__":
   from main import main
-  raise SystemExit(main(preview=True))
+  raise SystemExit(main())
 
 #이미지전송 해쉬 값도 같이 보내서 클라에서 확인하자 서버에서는 확인하지 말고 클라에서 확인해서 틀리면 로그 발생시키자
 #이미지가 지금은 그냥 ui에서 커지는데 뭔가 말풍선 처럼 나와서 커지게 할 수 있을 것 같은데...

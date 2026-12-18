@@ -1,24 +1,26 @@
 import logging
 import sys
 
-from gevent import sleep
-from PyQt5.QtCore import QObject, Qt, QTimer, pyqtSignal, pyqtSlot
-from PyQt5.QtWidgets import QApplication, QMessageBox
+from PyQt5.QtCore import QObject, Qt, pyqtSignal, pyqtSlot
+from PyQt5.QtWidgets import QApplication, QMessageBox, QPushButton
 
+from gui_client import GuiClient
 from gui_main import MainWindow
-from schedule_manager import ROUTINES
+from shared import ROUTINES
 
 
 class GuiBridge(QObject):
-  """서버의 Python 콜백을 GUI 스레드의 슬롯으로 전달한다."""
+  """서버 알림을 GUI 스레드의 슬롯으로 전달한다."""
   received = pyqtSignal(str, object)
 
   def __init__(self, window, server):
     super().__init__(window.tab)
+    self.window = window
     self.tabs = window.tab
     self.history = window.execution_history
     diamonds = window.diamond_status
     self.handlers = {
+      "request_failed": lambda message: QMessageBox.warning(window, "요청 실패", message),
       "log": self.tabs.addLog,
       "set_account": self.set_account,
       "client_status": self.client_status,
@@ -45,19 +47,35 @@ class GuiBridge(QObject):
       tab.account_requested.connect(server.request_account)
       tab.buttons_changed.connect(server.set_buttons)
       tab.selection_changed.connect(server.set_selection)
-      tab.status_requested.connect(server.scheduler.set_status)
+      tab.status_requested.connect(server.set_status)
 
     window.schedule_table.set_headers([[title for title, _ in group] for group in ROUTINES])
-    window.schedule_set_btn.clicked.connect(server.set_time)
+    window.schedule_set_btn.clicked.connect(lambda: server.set_time())
     diamonds.records_requested.connect(server.load_diamonds)
     diamonds.game_server_requested.connect(server.set_game_server)
     self.history.records_requested.connect(server.load_history)
     self.history.delete_requested.connect(server.delete_history)
-    diamonds.refresh()
+
+  def restore(self, state):
+    for pc, tab in self.tabs.tab_contents.items():
+      self.client_status("ON" if pc in state["online"] else "OFF", pc)
+      self.tabs.set_account(pc, state["accounts"].get(pc), state["selected"].get(pc, []))
+      tab.show_status_schedule(*state["status"].get(pc, (None, None)))
+      for button in state["running"].get(pc, []):
+        tab.start_animation(button)
+    table = self.window.schedule_table
+    for row in table.tables:
+      row.clearContents()
+    table.set_time(state["times"])
+    self.window.diamond_status.refresh()
     self.history.refresh()
 
   def notify(self, event, *args):
-    self.received.emit(event, args)
+    if event == "snapshot":
+      # 초기 상태 복원에 실패하면 화면을 활성화하지 않고 다시 연결한다.
+      self.restore(*args)
+    else:
+      self.received.emit(event, args)
 
   @pyqtSlot(str, object)
   def dispatch(self, event, args):
@@ -79,46 +97,28 @@ class GuiBridge(QObject):
     self.tabs.tab_contents[pc_id].show_status_schedule(next_time, next_button)
 
 
-def main(server_type=None, *, preview=False):
-  if server_type is None:
-    from server import WebSocketServer
-    server_type = WebSocketServer
-
+def main():
   app = QApplication(sys.argv)
   app.setEffectEnabled(Qt.UI_AnimateCombo, False)
-  main_window = MainWindow()
-  ws_server = None
-  try:
-    buttons = {pc: tab.buttonsFromJson for pc, tab in main_window.tab.tab_contents.items()}
-    ws_server = server_type('192.168.50.29', 5000, buttons_by_pc=buttons)
-    main_window.bridge = GuiBridge(main_window, ws_server)
-    if not preview:
-      ws_server.runServer()
-  except Exception as e:
-    logging.exception("서버 시작 실패")
-    if ws_server is not None:
-      ws_server.cleanup()
-    QMessageBox.critical(None, "서버 시작 실패", str(e))
-    return 1
+  window = MainWindow()
+  client = GuiClient(window)
+  window.bridge = GuiBridge(window, client)
+  reconnect = QPushButton("다시 연결")
+  reconnect.clicked.connect(client.start)
+  window.statusBar().addPermanentWidget(reconnect)
 
-  timer = QTimer()
+  def connection_changed(ready, message):
+    window.centralWidget().setEnabled(ready)
+    window.statusBar().showMessage(message)
+    reconnect.setVisible(client.can_retry)
+    if not ready:
+      for pc in window.tab.tab_contents:
+        window.bridge.client_status("OFF", pc)
 
-  def process_gevent():
-    sleep(0.1)
-    if not ws_server.server.started:
-      timer.stop()
-      logging.error("서버가 예기치 않게 중지되었습니다.")
-      ws_server.cleanup()
-      QMessageBox.critical(
-        main_window, "서버 중지", "서버가 중지되었습니다. 프로그램을 다시 실행해 주세요."
-      )
-
-  timer.timeout.connect(process_gevent)
-  app.aboutToQuit.connect(timer.stop)
-  app.aboutToQuit.connect(ws_server.cleanup)
-  if not preview:
-    timer.start(100)
-  main_window.show()
+  client.connection_changed.connect(connection_changed)
+  app.aboutToQuit.connect(client.close)
+  client.start()
+  window.show()
   return app.exec_()
 
 

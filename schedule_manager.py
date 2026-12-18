@@ -5,13 +5,9 @@ from datetime import datetime, timedelta
 import gevent
 import schedule
 
+from shared import ROUTINES
 
-# 표시 이름, 실행 시각(시). 분은 스케줄 설정 시 결정한다.
-ROUTINES = (
-  (("모닝", "09"), ("오전 우편", "10"), ("오후 우편", "14"),
-   ("저녁 우편", "18"), ("밤 우편", "22")),
-  (("파괴된성채", "13"), ("격전의섬", "19"))
-)
+
 STATUS_MINUTES = 30
 
 
@@ -21,6 +17,8 @@ class Scheduler(schedule.Scheduler):
     self.dispatch = dispatch
     self.notify = notify
     self.status_counts = {}
+    self.times = []
+    self.status = {}
     self.worker = None
 
   def start(self):
@@ -54,6 +52,7 @@ class Scheduler(schedule.Scheduler):
         else:
           logging.warning("스케줄 등록 제외: 없는 버튼 %s", button)
       rows.append(times)
+    self.times = rows
     self.notify("schedule_times", rows)
 
   def _dispatch(self, button, source, pc_id=None):
@@ -70,11 +69,13 @@ class Scheduler(schedule.Scheduler):
       job = self.every(STATUS_MINUTES).minutes.do(self._check_status, pc_id).tag(tag)
       self._notify_next(pc_id, job.next_run)
     else:
+      self.status.pop(pc_id, None)
       self.notify("status_schedule", pc_id, None, None)
 
   def _notify_next(self, pc_id, next_run):
     button = "아이템분해" if self.status_counts.get(pc_id) == 2 else "status_check_button"
-    self.notify("status_schedule", pc_id, next_run.strftime("%H:%M:%S"), button)
+    self.status[pc_id] = (next_run.strftime("%H:%M:%S"), button)
+    self.notify("status_schedule", pc_id, *self.status[pc_id])
 
   def _check_status(self, pc_id):
     count = (self.status_counts.get(pc_id, 0) + 1) % 3
