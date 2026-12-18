@@ -4,20 +4,14 @@ from PyQt5.QtWidgets import (
   QMainWindow, QGroupBox, QLineEdit, QGridLayout, QSpinBox, QSizePolicy,
   QMessageBox, QButtonGroup, QWidgetAction
 )
-from PyQt5.QtCore import Qt, QVariantAnimation, QTimer, QObject, pyqtSignal
+from PyQt5.QtCore import Qt, QVariantAnimation, QSignalBlocker, pyqtSignal
 from PyQt5.QtGui import QColor, QPixmap, QIcon, QMovie, QStandardItemModel
 from json_editor import JsonEditor
 import sys
 import json
-import schedule
 import re
 import time
-from datetime import timedelta
 import utils
-
-class SignalGenerator(QObject):
-  user_signal_send_command_to_client = pyqtSignal(str, str)
-  user_signal_setText_time_for_statusChk = pyqtSignal(object,object)
 
 class GifViewer(QLabel):
   def __init__(self, gif_path):
@@ -61,8 +55,10 @@ class ImageViewer(QLabel):
 
 # 탭 내부 위젯 및 레이아웃
 class TabContents(QWidget):
-  # PC, 버튼 이름, 버튼 설정, 선택한 캐릭터 이름, 요청 경로
-  command_requested = pyqtSignal(str, str, object, object, str)
+  command_requested = pyqtSignal(str, str, str)
+  buttons_changed = pyqtSignal(str, object)
+  selection_changed = pyqtSignal(str, object)
+  status_requested = pyqtSignal(str, bool)
   account_requested = pyqtSignal(str)
 
   def __init__(self,tab_name, tab_container, tab_contents):
@@ -106,26 +102,23 @@ class TabContents(QWidget):
     self.setLayout(self.tab_layout)
 
   def on_check_allOrnot(self, item, column):
-    if column == 0:  # 체크박스 열만 처리
-      total_items = self.tree_widget.topLevelItemCount()
-      
-      # 첫 번째 행 체크박스 상태 변경 시 전체 항목 체크/해제
-      if item == self.tree_widget.topLevelItem(0):
-        state = item.checkState(0)
-        for i in range(1, total_items):
-          child_item = self.tree_widget.topLevelItem(i)
-          child_item.setCheckState(0, state)
+    if column != 0:
+      return
+    if item == self.header_item:
+      with QSignalBlocker(self.tree_widget):
+        for row in self.rowId.values():
+          row.setCheckState(0, item.checkState(0))
+    self.selection_changed.emit(self.tab_name, self.selected_names())
 
-  
+  def selected_names(self):
+    return [name for name, row in self.rowId.items() if row.checkState(0) == Qt.Checked]
+
   def setup_buttons(self):
     self.is_online = False
     self.restart_dialog = None
     self.character_list=None
     self.header_item=None
-    self.run_btn_cnt=0
-    self.signal_generator = SignalGenerator()
-    self.signal_generator.user_signal_send_command_to_client.connect(self.send_command_to_client)
-    self.signal_generator.user_signal_setText_time_for_statusChk.connect(self.setText_time_for_statusChk)
+    self.status_message = ""
     self.buttonsFromJson={} # JSON 버튼 설정 데이터
     self.button_widgets={}  # 버튼 이름 -> QPushButton 객체
     self.button_group_widgets={}  # 버튼 이름 -> 하위 그룹 버튼
@@ -185,54 +178,30 @@ class TabContents(QWidget):
     self.button_panel.setLayout(self.tabContents_layout)
     self.load_buttons()  #default button 생성
 
-  def setText_time_for_statusChk(self,row,message):
-    if self.header_item is None:
-      print("header_item이 None입니다. setText 실행 불가")
-      return
-
-    self.header_item.setText(row,message)
-    self.header_item.setTextAlignment(row,Qt.AlignHCenter)
-
   def checkStatusRun(self, checked):
-    button_name="status_check_button"
-    client_tag= f"chkStatusSchedule_{self.tab_name}"
-    tab_index = self.tab_container.indexOf(self.tab_contents[self.tab_name])  # 현재 탭의 인덱스 가져오기
-    # tab_index = self.tab_container.indexOf(self.tab_content)  # 현재 탭의 인덱스 가져오기
-    schedule_min=30
+    self.status_requested.emit(self.tab_name, checked)
 
-    if checked:
-      self.run_btn.setText("ON")
-      if tab_index != -1:  # 유효한 인덱스라면
-        self.tab_container.setTabText(tab_index, f"✅ {self.tab_name}")
-      schedule.clear(client_tag)
-      schedule.every(schedule_min).minutes.do(self.set_schedule_chkStatus, button_name, client_tag, schedule_min).tag(client_tag)
-      job=schedule.get_jobs(client_tag)
-      self.setText_time_for_statusChk(2,"statusChk time:")
-      self.setText_time_for_statusChk(3,job[0].next_run.strftime('%H:%M:%S'))
-    else:
-      self.run_btn.setText("OFF")
-      if tab_index != -1:  # 유효한 인덱스라면
-        self.tab_container.setTabText(tab_index, f"❌ {self.tab_name}")
-      schedule.clear(client_tag)
-      self.setText_time_for_statusChk(2,"")
-      self.setText_time_for_statusChk(3,"")
+  def show_status_schedule(self, next_time, next_button):
+    checked = next_time is not None
+    self.status_message = next_time or ""
+    if next_button == "아이템분해":
+      self.status_message = f"아이템분해: {next_time}"
+    with QSignalBlocker(self.run_btn):
+      self.run_btn.setChecked(checked)
+    self.run_btn.setText("ON" if checked else "OFF")
+    index = self.tab_container.indexOf(self)
+    if index != -1:
+      mark = "✅" if checked else "❌"
+      self.tab_container.setTabText(index, f"{mark} {self.tab_name}")
+    self.update_status_header()
 
-  def set_schedule_chkStatus(self, button_name, client_tag, schedule_min):
-    jobs = schedule.get_jobs(client_tag)
-    if not jobs:
+  def update_status_header(self):
+    if self.header_item is None:
       return
-
-    self.run_btn_cnt += 1
-    new_time = jobs[0].next_run + timedelta(minutes=schedule_min)
-    message = new_time.strftime('%H:%M:%S')
-    if self.run_btn_cnt == 2:
-      message = f"아이템분해: {message}"
-    elif self.run_btn_cnt == 3:
-      button_name = "아이템분해"
-      self.run_btn_cnt = 0
-
-    self.signal_generator.user_signal_setText_time_for_statusChk.emit(3, message)
-    self.signal_generator.user_signal_send_command_to_client.emit(button_name, "status_check")
+    self.header_item.setText(2, "statusChk time:" if self.status_message else "")
+    self.header_item.setText(3, self.status_message)
+    for col in (2, 3):
+      self.header_item.setTextAlignment(col, Qt.AlignHCenter)
 
   def load_buttons(self): #json으로 저장 되어 있는 버튼 로드.
     try:
@@ -252,6 +221,7 @@ class TabContents(QWidget):
       animation.deleteLater()
 
     self.buttonsFromJson = button_data
+    self.buttons_changed.emit(self.tab_name, button_data)
     self.button_widgets.clear()
     self.button_group_widgets.clear()
     self.create_button(self.dungeon_grid_layout, button_data.get("던전", {}))
@@ -421,20 +391,13 @@ class TabContents(QWidget):
       def on_messagebox_closed(result):
         self.restart_dialog = None
         if result == QMessageBox.Yes and self.is_online:
-          self.command_requested.emit(self.tab_name, btn_name, None, [], source)
+          self.command_requested.emit(self.tab_name, btn_name, source)
 
       msg_box.finished.connect(on_messagebox_closed)
       msg_box.open()
       return
 
-    config = next(
-      (group[btn_name] for group in self.buttonsFromJson.values() if btn_name in group),
-      None
-    )
-    selected_names = [
-      name for name, row in self.rowId.items() if row.checkState(0) == Qt.Checked
-    ]
-    self.command_requested.emit(self.tab_name, btn_name, config, selected_names, source)
+    self.command_requested.emit(self.tab_name, btn_name, source)
 
 #---버튼 애니메이션 기능
   def get_button_widget(self, button_name):
@@ -638,34 +601,28 @@ class Tab(QWidget):
         print("없는 아이디")
 
   def set_account(self, PC_id,character_list):
-    self.name_list=character_list.keys()
-    
-    # 기존 rowId 데이터를 모두 제거
-    self.tab_contents[PC_id].rowId.clear()
-    self.tab_contents[PC_id].tree_widget.clear()  
+    tab = self.tab_contents[PC_id]
+    # 서버가 새 계정 수신 시 전체 선택을 초기화하므로 행 생성 중 중간 상태는 보내지 않는다.
+    with QSignalBlocker(tab.tree_widget):
+      tab.rowId.clear()
+      tab.tree_widget.clear()
+      tab.header_item = QTreeWidgetItem([""])
+      tab.header_item.setFlags(tab.header_item.flags() | Qt.ItemIsUserCheckable)
+      tab.header_item.setCheckState(0, Qt.Checked)
+      tab.tree_widget.addTopLevelItem(tab.header_item)
+      for index, name in enumerate(character_list, 1):
+        row = QTreeWidgetItem(["", f"{index}. {name}"])
+        row.setFlags(row.flags() | Qt.ItemIsUserCheckable)
+        row.setCheckState(0, Qt.Checked)
+        tab.tree_widget.addTopLevelItem(row)
+        tab.rowId[name] = row
+      tab.character_list = character_list
+      tab.update_status_header()
 
-    if self.name_list==[]:  # 빈 딕셔너리일 경우
-      print("name_list가 비어 있음")
-    else:
-      # 첫 번째 열 첫 번째 행에 전체 체크박스 추가
-      header_item = QTreeWidgetItem([""])
-      header_item.setFlags(header_item.flags() | Qt.ItemIsUserCheckable)
-      header_item.setCheckState(0, Qt.Checked)
-      self.tab_contents[PC_id].tree_widget.addTopLevelItem(header_item)
-      # 데이터 추가
-      for index, name in enumerate(self.name_list):
-        self.tab_contents[PC_id].rowId[name] = QTreeWidgetItem(["", f"{index+1}. {name}"])
-        self.tab_contents[PC_id].rowId[name].setFlags(self.tab_contents[PC_id].rowId[name].flags() | Qt.ItemIsUserCheckable)
-        self.tab_contents[PC_id].rowId[name].setCheckState(0, Qt.Checked)
-        self.tab_contents[PC_id].tree_widget.addTopLevelItem(self.tab_contents[PC_id].rowId[name])
+    index = self.tab_container.indexOf(tab)
+    if index != -1:
+      self.tab_container.tabBar().setTabTextColor(index, QColor("black"))
 
-    tab_index = self.tab_container.indexOf(self.tab_contents[PC_id])  # 현재 탭의 인덱스 가져오기
-    if tab_index != -1:  # 유효한 인덱스라면
-      self.tab_container.tabBar().setTabTextColor(tab_index, QColor("black"))
-
-    self.tab_contents[PC_id].character_list = character_list
-    self.tab_contents[PC_id].header_item = header_item
-  
   def client_status_label(self, status, PC_id):
     tab = self.tab_contents[PC_id]
     tab.is_online = status == "ON"

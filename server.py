@@ -1,57 +1,37 @@
-from gevent import pywsgi, sleep
-from PyQt5.QtCore import QTimer,pyqtSignal,QObject,Qt
-from PyQt5.QtWidgets import QApplication, QMessageBox
-from socketio import Server, WSGIApp
-import datetime
-from urllib.parse import parse_qs
-import socket
-import sys
-from gui_main import MainWindow
-import json
 import base64
-import os
-import utils
+import datetime
+import socket
+import sqlite3
+from pathlib import Path
+from urllib.parse import parse_qs
 
-class SignalGenerator(QObject):
-  log = pyqtSignal(object, object, object, object, object)
-  set_account = pyqtSignal(object,object)
-  user_signal_client_status_label = pyqtSignal(object,object)
-  user_signal_start_animation = pyqtSignal(object, object)
-  user_signal_stop_animation = pyqtSignal(object,object)
-  user_signal_stop_all_animation = pyqtSignal(object)
-  user_signal_captured_img = pyqtSignal(object,object,object,object)
-  user_signal_diamond = pyqtSignal(object, object, object)
-  user_signal_execution_result = pyqtSignal(object, object)
-  # user_signal_statusChk = pyqtSignal(object)
+from gevent import pywsgi
+from socketio import Server, WSGIApp
+
+import utils
+from schedule_manager import Scheduler
+from storage import DiamondStore, ExecutionStore
 
 
 class WebSocketServer:
-  def __init__(self, host='127.0.0.1', port=4000, main_window=None):
-    self.host=host
-    self.port=port
+  def __init__(self, host='127.0.0.1', port=4000, *, buttons_by_pc, data_dir=".", on_event=None):
+    self.host = host
+    self.port = port
+    self.on_event = on_event
     self.sio = Server(async_mode='gevent', ping_interval=10, ping_timeout=20)
     self.server = None
     self.pcList = {}  # 클라이언트 리스트 {"PC01": sid}
     self.sid_to_pc = {} #{"sid":"PC01"}
     self.characters_by_pc = {}  # 현재 연결에서 받은 캐릭터별 윈도우 핸들
     self.cleanup_done = False
-    self.pc_ids = set(main_window.tab.tab_contents)
-    self.signal_generator = SignalGenerator()  # SignalGenerator를 속성으로 생성 
-    self.signal_generator.set_account.connect(main_window.tab.set_account)
-    self.signal_generator.set_account.connect(main_window.diamond_status.register_characters)
-    self.signal_generator.log.connect(main_window.tab.addLog)
-    self.signal_generator.user_signal_client_status_label.connect(main_window.tab.client_status_label)
-    self.signal_generator.user_signal_start_animation.connect(main_window.tab.start_animation)
-    self.signal_generator.user_signal_stop_animation.connect(main_window.tab.stop_animation)
-    self.signal_generator.user_signal_stop_all_animation.connect(main_window.tab.stop_all_animations)
-    self.signal_generator.user_signal_captured_img.connect(main_window.tab.image_layout)
-    self.signal_generator.user_signal_diamond.connect(main_window.diamond_status.update_diamond)
-    self.signal_generator.user_signal_execution_result.connect(main_window.execution_history.record_result)
-    self.signal_generator.set_account.connect(main_window.execution_history.account_changed)
+    self.buttons_by_pc = {}
+    self.selected_by_pc = {}
+    for pc_id, groups in buttons_by_pc.items():
+      self.set_buttons(pc_id, groups)
 
-    for tab in main_window.tab.tab_contents.values():
-      tab.command_requested.connect(self.send_command)
-      tab.account_requested.connect(self.request_account)
+    self.history = ExecutionStore(Path(data_dir) / "execution_history.db")
+    self.diamonds = DiamondStore(Path(data_dir) / "diamond.db")
+    self.scheduler = Scheduler(self.run_scheduled, self.notify)
 
     # 이벤트 핸들러 등록
     self.sio.on('connect', self.connect)
@@ -62,7 +42,35 @@ class WebSocketServer:
     self.sio.on("captured_image", self.captured_image)
     self.sio.on("get_diamond", self.get_diamond)
     self.sio.on("execution_result", self.execution_result)
-  
+
+  def notify(self, event, *args):
+    if self.on_event is not None:
+      try:
+        self.on_event(event, *args)
+      except Exception:
+        utils.logging.exception("서버 알림 처리 실패: %s", event)
+
+  def set_buttons(self, pc_id, groups):
+    self.buttons_by_pc[pc_id] = {
+      name: config.copy()
+      for group in ("던전", "루틴", "세팅")
+      for name, config in groups.get(group, {}).items()
+    }
+
+  def set_selection(self, pc_id, names):
+    if pc_id in self.characters_by_pc:
+      self.selected_by_pc[pc_id] = tuple(names)
+
+  def set_time(self):
+    available = {name for buttons in self.buttons_by_pc.values() for name in buttons}
+    self.scheduler.set_time(available)
+
+  def run_scheduled(self, button, source, pc_id=None):
+    targets = (pc_id,) if pc_id is not None else self.buttons_by_pc
+    for pc in targets:
+      if button == "status_check_button" or button in self.buttons_by_pc[pc]:
+        self.send_command(pc, button, source)
+
   def _emit_to_client(self, computer_id, event, data, source, btn_name=None):
     sid = self.pcList.get(computer_id)
     info = (computer_id, source, event, btn_name or "-")
@@ -85,7 +93,7 @@ class WebSocketServer:
   def request_account(self, computer_id, source="set_account"):
     return self._emit_to_client(computer_id, "reqAccount", "어카운트 정보 요청!", source)
 
-  def send_command(self, computer_id, btn_name, config, selected_names, source):
+  def send_command(self, computer_id, btn_name, source="button"):
     if btn_name == "재시작":
       event, data = "reboot_computer", {"days": "WED", "time": "07:00"}
     elif btn_name == "게임실행":
@@ -98,6 +106,8 @@ class WebSocketServer:
       event = "button_schedule"
       data = {btn_name: [1, 1, 1, 1, 1], "character_list": {}}
     else:
+      config = self.buttons_by_pc.get(computer_id, {}).get(btn_name)
+      selected_names = self.selected_by_pc.get(computer_id)
       characters = self.characters_by_pc.get(computer_id)
       if not selected_names or not characters:
         reason = "NO_ACCOUNT" if not characters else "NO_SELECTION"
@@ -122,7 +132,7 @@ class WebSocketServer:
 
     sent = self._emit_to_client(computer_id, event, data, source, btn_name)
     if sent and event == "button_schedule":
-      self.signal_generator.user_signal_start_animation.emit(btn_name, computer_id)
+      self.notify("command_sent", btn_name, computer_id)
     return sent
 
   def connect(self, sid, environ):
@@ -131,7 +141,7 @@ class WebSocketServer:
 
     params = parse_qs(environ.get("QUERY_STRING", ""))
     computer_id = params.get("computer_id", [None])[0]
-    if computer_id not in self.pc_ids:
+    if computer_id not in self.buttons_by_pc:
       utils.logging.warning("등록되지 않은 PC 연결 요청: %s", computer_id)
       return False
 
@@ -142,7 +152,7 @@ class WebSocketServer:
     self.pcList[computer_id] = sid
     self.sid_to_pc[sid] = computer_id
     utils.logging.info("connect 성공: %s (sid=%s)", computer_id, sid)
-    self.signal_generator.user_signal_client_status_label.emit("ON", computer_id)
+    self.notify("client_status", "ON", computer_id)
     self.request_account(computer_id, source="connect")
 
   def disconnect(self, sid, reason=None):
@@ -152,9 +162,9 @@ class WebSocketServer:
 
     del self.pcList[computer_id]
     self.characters_by_pc.pop(computer_id, None)
+    self.selected_by_pc.pop(computer_id, None)
     utils.logging.info("연결 해제 pc=%s reason=%s", computer_id, reason)
-    self.signal_generator.user_signal_client_status_label.emit("OFF", computer_id)
-    self.signal_generator.user_signal_stop_all_animation.emit(computer_id)
+    self.notify("client_status", "OFF", computer_id)
 
   #Set Account 버튼으로 캐릭터리스트를 갱신함
   def revAccount(self, sid, data):
@@ -166,8 +176,16 @@ class WebSocketServer:
       utils.logging.warning("잘못된 캐릭터 정보 pc=%s", computer_id)
       return
     self.characters_by_pc[computer_id] = data
-    self.signal_generator.set_account.emit(computer_id, data)
-    
+    self.selected_by_pc[computer_id] = tuple(data)
+    self.notify("set_account", computer_id, data)
+    try:
+      self.diamonds.register_characters(computer_id, data)
+    except (sqlite3.Error, TypeError, ValueError):
+      utils.logging.exception("다이아 캐릭터 등록 실패: %s", computer_id)
+      self.notify("diamond_error", "캐릭터 등록 실패 (로그 확인)")
+      return
+    self.notify("diamond_changed")
+
   def logEvent(self, sid, data):
     #[log_message, id, flag]
     log_message=data[0]
@@ -176,20 +194,18 @@ class WebSocketServer:
     computer_id = self.sid_to_pc.get(sid)
     if computer_id is None:
       return
-    
+
     #현재 시간
     now = datetime.datetime.now()
     nowDatetime=now.strftime('%Y-%m-%d %H:%M')
-    self.signal_generator.log.emit(log_message,character_name, nowDatetime, status_msg, computer_id)
+    self.notify("log", log_message,character_name, nowDatetime, status_msg, computer_id)
 
   def task_finished(self, sid, btn_name):
     computer_id = self.sid_to_pc.get(sid)
     if computer_id is None:
       return
-    self.signal_generator.user_signal_stop_animation.emit(
-      btn_name, computer_id
-    )
-  
+    self.notify("task_finished", btn_name, computer_id)
+
   def captured_image(self, sid, data):
     id=data[0]
     current_time=data[1]
@@ -201,30 +217,77 @@ class WebSocketServer:
     # 파일로 저장
     with open(f"./image_files/{id}.png", "wb") as f:
       f.write(image_data)
-    self.signal_generator.user_signal_captured_img.emit(id, current_time, f"./image_files/{id}.png", computer_id)
-    
+    self.notify("captured_image", id, current_time, f"./image_files/{id}.png", computer_id)
+
   def get_diamond(self, sid, data):
-    diamond=data[0]
-    character_name=data[1]
     computer_id = self.sid_to_pc.get(sid)
     if computer_id is None:
       return
-    print(computer_id, character_name, diamond)
-    self.signal_generator.user_signal_diamond.emit(
-      diamond, computer_id, character_name
-    )
+    try:
+      self.diamonds.update_diamond(computer_id, data[1], data[0])
+    except (sqlite3.Error, ValueError, OverflowError, TypeError, IndexError, KeyError):
+      utils.logging.exception("다이아 저장 실패: %s / %r", computer_id, data)
+      self.notify("diamond_error", "다이아 저장 실패 (로그 확인)")
+      return
+    self.notify("diamond_changed")
+
+  def load_diamonds(self):
+    try:
+      records = self.diamonds.records()
+    except sqlite3.Error:
+      utils.logging.exception("다이아 조회 실패")
+      self.notify("diamond_error", "조회 실패 (로그 확인)")
+      return
+    self.notify("diamond_records", records)
+
+  def set_game_server(self, pc_id, name, game_server):
+    try:
+      self.diamonds.set_game_server(pc_id, name, game_server)
+    except sqlite3.Error:
+      utils.logging.exception("게임 서버 설정 실패: %s / %s", pc_id, name)
+      self.notify("save_failed", "게임 서버 설정을 저장하지 못했습니다.")
+      return
+    self.notify("diamond_changed")
 
   def execution_result(self, sid, data):
     computer_id = self.sid_to_pc.get(sid)
-
     if computer_id is None:
       utils.logging.warning("등록되지 않은 SID: %s", sid)
       return
+    try:
+      saved = self.history.record_result(computer_id, data)
+    except (sqlite3.Error, ValueError, TypeError, KeyError):
+      utils.logging.exception("실행 이력 저장 실패: %s / %r", computer_id, data)
+      self.notify("history_error", "실행 이력 저장 실패 (로그 확인)")
+      return
+    if saved:
+      self.notify("history_changed")
 
-    self.signal_generator.user_signal_execution_result.emit(
-      computer_id, data
-    )
-  
+  def load_history(self, day):
+    try:
+      records = self.history.records(day)
+    except sqlite3.Error:
+      utils.logging.exception("실행 이력 조회 실패")
+      self.notify("history_error", "실행 이력 조회 실패 (로그 확인)")
+      return
+    self.notify("history_records", day, records)
+
+  def prune_history(self):
+    try:
+      self.history.prune(datetime.date.today())
+    except sqlite3.Error:
+      utils.logging.exception("실행 이력 자동 삭제 실패")
+      self.notify("history_error", "자동 삭제 실패 (로그 확인)")
+
+  def delete_history(self):
+    try:
+      self.history.delete_all()
+    except sqlite3.Error:
+      utils.logging.exception("실행 이력 전체 삭제 실패")
+      self.notify("delete_failed", "실행 이력을 삭제하지 못했습니다.")
+      return
+    self.notify("history_deleted")
+
   def runServer(self):
     # 포트 바인딩에 실패하면 create_server가 소켓을 닫는다.
     listener = socket.create_server((self.host, self.port))
@@ -235,12 +298,16 @@ class WebSocketServer:
     except Exception:
       listener.close()
       raise
+    self.prune_history()
+    self.scheduler.every().day.at("00:00").do(self.prune_history)
+    self.scheduler.start()
     utils.logging.info("서버 시작: %s:%s", self.host, self.server.server_port)
 
   def cleanup(self):
     if self.cleanup_done:
       return
     self.cleanup_done = True
+    self.scheduler.stop()
 
     for pc, sid in list(self.pcList.items()):
       try:
@@ -263,42 +330,10 @@ class WebSocketServer:
         utils.logging.exception("서버 중지 실패")
 
 
-def main():
-  app = QApplication(sys.argv)
-  app.setEffectEnabled(Qt.UI_AnimateCombo, False)
-  main_window = MainWindow()
-
-  try:
-    ws_server = WebSocketServer('192.168.50.29', 5000, main_window)
-    ws_server.runServer()
-  except Exception as e:
-    utils.logging.exception("서버 시작 실패")
-    QMessageBox.critical(None, "서버 시작 실패", str(e))
-    return 1
-
-  timer = QTimer()
-
-  def process_gevent():
-    sleep(0.1)
-    if not ws_server.server.started:
-      timer.stop()
-      utils.logging.error("서버가 예기치 않게 중지되었습니다.")
-      ws_server.cleanup()
-      QMessageBox.critical(
-        main_window, "서버 중지", "서버가 중지되었습니다. 프로그램을 다시 실행해 주세요."
-      )
-
-  timer.timeout.connect(process_gevent)
-  app.aboutToQuit.connect(timer.stop)
-  app.aboutToQuit.connect(ws_server.cleanup)
-  timer.start(100)
-  main_window.show()
-  return app.exec_()
-
-
 if __name__ == "__main__":
-  sys.exit(main())
-
+  # 기존 실행 명령(python server.py)도 같은 프로그램을 시작한다.
+  from main import main
+  raise SystemExit(main(WebSocketServer))
 
 #--해결해야 할 것들
 #1. gui와 서버를 확실히 분리하자

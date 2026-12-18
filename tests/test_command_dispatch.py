@@ -1,4 +1,5 @@
 import os
+import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -6,12 +7,11 @@ from unittest.mock import Mock, call, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import schedule
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QApplication, QMessageBox
 
 import utils
-from schedule_table import ScheduleTable
+from main import GuiBridge
 from server import WebSocketServer
 from tab import Tab
 
@@ -31,7 +31,12 @@ class CommandDispatchTest(unittest.TestCase):
       self.tabs = Tab(tab_count=2)
     self.addCleanup(self.tabs.deleteLater)
     self.window = Mock(tab=self.tabs)
-    self.server = WebSocketServer(main_window=self.window)
+    tmp = tempfile.TemporaryDirectory()
+    self.addCleanup(tmp.cleanup)
+    self.server = WebSocketServer(
+      buttons_by_pc={pc: buttons for pc in self.tabs.tab_contents}, data_dir=tmp.name
+    )
+    self.bridge = GuiBridge(self.window, self.server)
     self.addCleanup(self.server.cleanup)
     self.emit = self.server.sio.emit = Mock()
     self.tab = self.tabs.tab_contents["PC01"]
@@ -126,30 +131,34 @@ class CommandDispatchTest(unittest.TestCase):
     self.server.connect("sid2", {"QUERY_STRING": "computer_id=PC02"})
     self.server.revAccount("sid2", {"C": 103})
     self.emit.reset_mock()
-    table = ScheduleTable(self.tabs)
-    self.addCleanup(table.deleteLater)
+    self.server.set_time()
+    job = self.server.scheduler.get_jobs("routine")[0]
     with self.assertLogs(level="INFO") as logs:
-      with ThreadPoolExecutor(1) as worker:
-        worker.submit(table.set_schedule_with_button, "우편").result()
-      self.emit.assert_not_called()
-      self.app.processEvents()
+      job.run()
     self.assertTrue(any("source=schedule" in line for line in logs.output))
     self.assertEqual(self.emit.call_args_list, [
       call("button_schedule", {"우편": [10, 20, 3, 4, 5], "character_list": {"A": 101}}, to="sid1"),
       call("button_schedule", {"우편": [10, 20, 3, 4, 5], "character_list": {"C": 103}}, to="sid2")
     ])
 
-  def test_status_cycle_on_gui_thread(self):
-    self.tab.checkStatusRun(True)
-    self.addCleanup(schedule.clear, "chkStatusSchedule_PC01")
-    job = schedule.get_jobs("chkStatusSchedule_PC01")[0]
+  def test_cross_thread_notification_runs_on_gui_thread(self):
     threads = []
-    self.emit.side_effect = lambda *a, **kw: threads.append(threading.get_ident())
+    self.bridge.handlers["log"] = lambda *args: threads.append(threading.get_ident())
     with ThreadPoolExecutor(1) as worker:
-      for _ in range(3):
-        worker.submit(job.run).result()
-        self.app.processEvents()
-    self.assertEqual(threads, [threading.get_ident()] * 3)
+      worker.submit(self.server.logEvent, "sid1", ["ok", "A", 1]).result()
+    self.assertEqual(threads, [])
+    self.app.processEvents()
+    self.assertEqual(threads, [threading.get_ident()])
+
+  def test_status_cycle_on_server(self):
+    self.tab.checkStatusRun(True)
+    scheduler = self.server.scheduler
+    job = scheduler.get_jobs("chkStatusSchedule_PC01")[0]
+    self.assertTrue(self.tab.run_btn.isChecked())
+    for i in range(3):
+      job.run()
+      if i == 1:
+        self.assertIn("아이템분해", self.tab.header_item.text(3))
     status = {"status_check_button": [1, 1, 1, 1, 1], "character_list": {}}
     item = {"아이템분해": [10, 20, 3, 4, 5], "character_list": {"A": 101}}
     self.assertEqual(self.emit.call_args_list, [
@@ -157,7 +166,11 @@ class CommandDispatchTest(unittest.TestCase):
       call("button_schedule", status, to="sid1"),
       call("button_schedule", item, to="sid1")
     ])
-    self.assertEqual(self.tab.run_btn_cnt, 0)
+    self.assertEqual(scheduler.status_counts["PC01"], 0)
+    self.tab.checkStatusRun(False)
+    self.assertFalse(scheduler.get_jobs("chkStatusSchedule_PC01"))
+    self.assertFalse(self.tab.run_btn.isChecked())
+    self.assertEqual(self.tab.header_item.text(3), "")
 
 
 if __name__ == "__main__":

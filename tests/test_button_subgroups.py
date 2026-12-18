@@ -11,6 +11,7 @@ from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QMessageBox, QPushButton
 
 import utils
+from main import GuiBridge
 from server import WebSocketServer
 from tab import Tab
 
@@ -52,7 +53,8 @@ class SubgroupTest(unittest.TestCase):
     self.container = Tab(tab_count=2)
     self.tabs = self.container.tab_contents
     self.window = Mock(tab=self.container)
-    self.ws = WebSocketServer(main_window=self.window)
+    self.ws = WebSocketServer(buttons_by_pc={pc: t.buttonsFromJson for pc, t in self.tabs.items()})
+    self.bridge = GuiBridge(self.window, self.ws)
     self.socket = self.ws.sio
     self.socket.emit = Mock()
     for pc, sid in (("PC01", "sid1"), ("PC02", "sid2")):
@@ -199,6 +201,7 @@ class SubgroupTest(unittest.TestCase):
     for pc, tab in self.tabs.items():
       saved = utils.load_button_json(self.path / f"{pc}_btn.json")
       self.assertEqual(saved["던전"]["사냥"]["subgroup"], "일반 던전")
+      self.assertEqual(self.ws.buttons_by_pc[pc]["사냥"], saved["던전"]["사냥"])
       self.assertIs(tab.button_group_widgets["사냥"], tab.button_group_widgets["일반A"])
     table.item(1, 6).setText("")
     editor.save_json()

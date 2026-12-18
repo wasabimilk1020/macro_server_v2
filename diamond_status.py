@@ -1,74 +1,9 @@
-import logging
-import sqlite3
-from datetime import datetime
-from PyQt5.QtCore import Qt, pyqtSlot
+from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtWidgets import (
   QWidget, QVBoxLayout, QHBoxLayout, QComboBox, QLabel, QPushButton,
   QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView,
   QInputDialog, QMessageBox
 )
-
-
-class DiamondStore:
-  def __init__(self, db_path):
-    self.db_path = db_path
-    self.execute('''
-      CREATE TABLE IF NOT EXISTS diamond_balance (
-        pc_id TEXT NOT NULL,
-        character_name TEXT NOT NULL,
-        game_server TEXT NOT NULL DEFAULT '',
-        diamond INTEGER,
-        updated_at TEXT,
-        PRIMARY KEY (pc_id, character_name)
-      )
-    ''')
-
-  def execute(self, sql, params=(), many=False, read=False):
-    db = sqlite3.connect(self.db_path)
-    try:
-      with db:
-        if many:
-          db.executemany(sql, params)
-        else:
-          cursor = db.execute(sql, params)
-          if read:
-            return cursor.fetchall()
-    finally:
-      db.close()
-
-  def register_characters(self, pc_id, character_list):
-    self.execute(
-      'INSERT OR IGNORE INTO diamond_balance (pc_id, character_name) VALUES (?, ?)',
-      [(pc_id, name) for name in character_list], many=True
-    )
-
-  def update_diamond(self, pc_id, name, diamond):
-    # INSERT OR IGNORE + UPDATE: Python 3.7의 구버전 SQLite도 지원.
-    db = sqlite3.connect(self.db_path)
-    try:
-      with db:
-        db.execute(
-          'INSERT OR IGNORE INTO diamond_balance (pc_id, character_name) VALUES (?, ?)',
-          (pc_id, name)
-        )
-        db.execute('''
-          UPDATE diamond_balance SET diamond = ?, updated_at = ?
-          WHERE pc_id = ? AND character_name = ?
-        ''', (diamond, datetime.now().strftime('%Y-%m-%d %H:%M:%S'), pc_id, name))
-    finally:
-      db.close()
-
-  def set_game_server(self, pc_id, name, game_server):
-    self.execute('''
-      UPDATE diamond_balance SET game_server = ?
-      WHERE pc_id = ? AND character_name = ?
-    ''', (game_server, pc_id, name))
-
-  def records(self):
-    return self.execute('''
-      SELECT pc_id, character_name, game_server, diamond, updated_at
-      FROM diamond_balance ORDER BY pc_id, character_name
-    ''', read=True)
 
 
 def sum_diamond(records):
@@ -105,13 +40,15 @@ def summary_rows(records, pc_ids, mode):
 
 
 class DiamondStatus(QWidget):
-  def __init__(self, pc_ids, db_path='./diamond.db'):
+  records_requested = pyqtSignal()
+  game_server_requested = pyqtSignal(str, str, str)
+
+  def __init__(self, pc_ids):
     super().__init__()
     font = self.font()
     font.setPointSize(11)
     self.setFont(font)
     self.pc_ids = list(pc_ids)
-    self.store = DiamondStore(db_path)
 
     self.view_combo = QComboBox()
     self.view_combo.addItems(['PC별 현황', '서버별 현황', 'PC × 서버', '캐릭터별 현황'])
@@ -147,30 +84,9 @@ class DiamondStatus(QWidget):
     layout.addWidget(self.info_label)
 
     self.view_combo.currentIndexChanged.connect(self.refresh)
-    self.refresh()
 
-  @pyqtSlot(object, object)
-  def register_characters(self, pc_id, character_list):
-    try:
-      self.store.register_characters(pc_id, character_list)
-      self.refresh()
-    except (sqlite3.Error, TypeError, ValueError):
-      logging.exception('다이아 캐릭터 등록 실패: %s', pc_id)
-      self.info_label.setText('캐릭터 등록 실패 (로그 확인)')
-
-  @pyqtSlot(object, object, object)
-  def update_diamond(self, data, pc_id, name):
-    print("다이아 갱신:", data, pc_id, name)
-    try:
-      text = str(data).strip().replace(',', '')
-      if not text.isdecimal():
-        raise ValueError('잘못된 다이아 값: ' + text)
-      diamond = int(text)
-      self.store.update_diamond(pc_id, name, diamond)
-      self.refresh()
-    except (sqlite3.Error, ValueError, OverflowError, TypeError):
-      logging.exception('다이아 저장 실패: %s / %s', pc_id, name)
-      self.info_label.setText('다이아 저장 실패 (로그 확인)')
+  def refresh(self, *args):
+    self.records_requested.emit()
 
   def selected_character(self):
     if self.view_combo.currentIndex() != 3:
@@ -179,17 +95,10 @@ class DiamondStatus(QWidget):
     item = self.table.item(row, 0) if row >= 0 else None
     return tuple(item.data(Qt.UserRole)) if item is not None and item.data(Qt.UserRole) else None
 
-  def refresh(self, *args):
+  def show_records(self, records):
     mode = self.view_combo.currentIndex()
     selected = self.selected_character()
     self.server_btn.setVisible(mode == 3)
-
-    try:
-      records = self.store.records()
-    except sqlite3.Error:
-      logging.exception('다이아 조회 실패')
-      self.info_label.setText('조회 실패 (로그 확인)')
-      return
 
     self.table.clearContents()
     if mode == 3:
@@ -245,9 +154,4 @@ class DiamondStatus(QWidget):
     )
     if not ok:
       return
-    try:
-      self.store.set_game_server(pc_id, name, game_server.strip())
-      self.refresh()
-    except sqlite3.Error:
-      logging.exception('게임 서버 설정 실패: %s / %s', pc_id, name)
-      QMessageBox.warning(self, '저장 실패', '게임 서버 설정을 저장하지 못했습니다.')
+    self.game_server_requested.emit(pc_id, name, game_server.strip())

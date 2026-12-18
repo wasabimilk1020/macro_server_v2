@@ -1,5 +1,6 @@
 import os
 import socket
+import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -9,6 +10,7 @@ from PyQt5.QtCore import QTimer
 from PyQt5.QtWidgets import QApplication, QMainWindow, QMessageBox
 
 import gui_main
+import main
 import server
 
 
@@ -23,11 +25,14 @@ class ServerLifecycleTest(unittest.TestCase):
     cls.app = QApplication.instance() or QApplication([])
 
   def setUp(self):
-    self.ws = server.WebSocketServer("127.0.0.1", 0, MagicMock())
+    self.temp = tempfile.TemporaryDirectory()
+    self.addCleanup(self.temp.cleanup)
+    self.ws = server.WebSocketServer("127.0.0.1", 0, buttons_by_pc={}, data_dir=self.temp.name)
     self.addCleanup(self.ws.cleanup)
 
   def test_close_cancel_then_accept(self):
     window = CloseTestWindow()
+    window.tab = MagicMock()
     self.addCleanup(window.deleteLater)
     results = []
 
@@ -38,15 +43,15 @@ class ServerLifecycleTest(unittest.TestCase):
     timer = QTimer()
     timer.setSingleShot(True)
     timer.timeout.connect(lambda: self.app.exit(2))
-    with patch.object(server, "QApplication", return_value=self.app), \
-         patch.object(server, "MainWindow", return_value=window), \
-         patch.object(server, "WebSocketServer", return_value=self.ws), \
+    with patch.object(main, "QApplication", return_value=self.app), \
+         patch.object(main, "MainWindow", return_value=window), \
+         patch.object(main, "GuiBridge"), \
          patch.object(QMessageBox, "question", side_effect=[QMessageBox.No, QMessageBox.Yes]), \
          patch.object(QMessageBox, "critical") as critical, \
          patch.object(self.ws.sio, "shutdown", create=True) as shutdown:
       timer.start(3000)
       QTimer.singleShot(0, close_window)
-      self.assertEqual(server.main(), 0)
+      self.assertEqual(main.main(MagicMock(return_value=self.ws)), 0)
       timer.stop()
       self.assertEqual(results, [(False, True), (True, True)])
       self.assertFalse(self.ws.server.started)
@@ -58,14 +63,14 @@ class ServerLifecycleTest(unittest.TestCase):
     with socket.socket() as occupied:
       occupied.bind(("127.0.0.1", 0))
       occupied.listen()
-      ws = server.WebSocketServer(*occupied.getsockname(), MagicMock())
+      ws = server.WebSocketServer(*occupied.getsockname(), buttons_by_pc={}, data_dir=self.temp.name)
       self.addCleanup(ws.cleanup)
-      with patch.object(server, "QApplication", return_value=self.app), \
-           patch.object(server, "MainWindow") as window, \
-           patch.object(server, "WebSocketServer", return_value=ws), \
+      with patch.object(main, "QApplication", return_value=self.app), \
+           patch.object(main, "MainWindow") as window, \
+           patch.object(main, "GuiBridge"), \
            patch.object(QMessageBox, "critical") as critical, \
            self.assertLogs(level="ERROR"):
-        self.assertEqual(server.main(), 1)
+        self.assertEqual(main.main(MagicMock(return_value=ws)), 1)
         critical.assert_called_once()
         window.return_value.show.assert_not_called()
         self.assertIsNone(ws.server)
@@ -80,15 +85,15 @@ class ServerLifecycleTest(unittest.TestCase):
     timer = QTimer()
     timer.setSingleShot(True)
     timer.timeout.connect(lambda: self.app.exit(2))
-    with patch.object(server, "QApplication", return_value=self.app), \
-         patch.object(server, "MainWindow"), \
-         patch.object(server, "WebSocketServer", return_value=self.ws), \
+    with patch.object(main, "QApplication", return_value=self.app), \
+         patch.object(main, "MainWindow"), \
+         patch.object(main, "GuiBridge"), \
          patch.object(QMessageBox, "critical", side_effect=lambda *_: self.app.quit()) as critical, \
          patch.object(self.ws.sio, "shutdown", create=True) as shutdown, \
          self.assertLogs(level="ERROR"):
       timer.start(3000)
       QTimer.singleShot(0, lambda: self.ws.server.stop())
-      self.assertEqual(server.main(), 0)
+      self.assertEqual(main.main(MagicMock(return_value=self.ws)), 0)
       timer.stop()
       critical.assert_called_once()
       shutdown.assert_called_once()

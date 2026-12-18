@@ -1,8 +1,6 @@
-import logging
-import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date
 
-from PyQt5.QtCore import QDate, QTimer, Qt, pyqtSlot
+from PyQt5.QtCore import QDate, QTimer, Qt, pyqtSignal
 from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import (
   QWidget, QVBoxLayout, QHBoxLayout, QDateEdit, QPushButton, QLabel,
@@ -10,77 +8,7 @@ from PyQt5.QtWidgets import (
   QDialog, QMessageBox
 )
 
-
-RETENTION_DAYS = 30
-EXCLUDED_BUTTONS = {'status_check_button', '재시작', '게임실행', 'CODE'}
-RESULT_LABELS = {
-  'SUCCESS': '성공',
-  'SKIPPED': '건너뜀',
-  'INVALID_WINDOW': '윈도우 없음',
-  'WINDOW_ACTIVATION_FAILED': '윈도우 활성화 실패',
-  'WAKE_FAILED': '절전 해제/사망 체크 실패',
-  'INVALID_DATA': '데이터 오류',
-  'ROUTINE_FAILED': '루틴 실패',
-  'SLEEP_FAILED': '절전/사냥 확인 실패',
-  'EXCEPTION': '실행 예외',
-  'UNKNOWN': '결과 확인 불가'
-}
-
-
-def retention_start(today):
-  return today - timedelta(days=RETENTION_DAYS - 1)
-
-
-class ExecutionStore:
-  def __init__(self, db_path):
-    self.db_path = db_path
-    self.execute('''
-      CREATE TABLE IF NOT EXISTS execution_history (
-        id INTEGER PRIMARY KEY,
-        pc_id TEXT NOT NULL,
-        character_name TEXT NOT NULL,
-        button_name TEXT NOT NULL,
-        result TEXT NOT NULL,
-        message TEXT NOT NULL DEFAULT '',
-        executed_at TEXT NOT NULL
-      )
-    ''')
-    self.execute('''
-      CREATE INDEX IF NOT EXISTS idx_execution_date
-      ON execution_history (executed_at)
-    ''')
-
-  def execute(self, sql, params=(), read=False):
-    db = sqlite3.connect(self.db_path)
-    try:
-      with db:
-        cursor = db.execute(sql, params)
-        if read:
-          return cursor.fetchall()
-    finally:
-      db.close()
-
-  def add(self, pc_id, name, button_name, result, message, executed_at):
-    self.execute('''
-      INSERT INTO execution_history
-        (pc_id, character_name, button_name, result, message, executed_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    ''', (pc_id, name, button_name, result, message, executed_at))
-
-  def records(self, day):
-    return self.execute('''
-      SELECT id, pc_id, character_name, button_name, result, message, executed_at
-      FROM execution_history
-      WHERE executed_at >= ? AND executed_at < ?
-      ORDER BY executed_at DESC, id DESC
-    ''', (day.isoformat(), (day + timedelta(days=1)).isoformat()), read=True)
-
-  def prune(self, today):
-    self.execute('DELETE FROM execution_history WHERE executed_at < ?',
-                 (retention_start(today).isoformat(),))
-
-  def delete_all(self):
-    self.execute('DELETE FROM execution_history')
+from storage import EXCLUDED_BUTTONS, RESULT_LABELS, retention_start
 
 
 def latest_by_character(records):
@@ -115,13 +43,14 @@ def summarize(records, roster=None):
 
 
 class ExecutionHistory(QWidget):
-  def __init__(self, tab_contents, db_path='./execution_history.db'):
+  records_requested = pyqtSignal(object)
+  delete_requested = pyqtSignal()
+
+  def __init__(self, tab_contents):
     super().__init__()
     self.tab_contents = tab_contents
     self.pc_ids = list(tab_contents)
-    self.store = ExecutionStore(db_path)
     self.today = date.today()
-    self.store.prune(self.today)
     self.day_records = {}
 
     self.date_edit = QDateEdit(QDate.currentDate())
@@ -175,7 +104,6 @@ class ExecutionHistory(QWidget):
     self.day_timer.timeout.connect(self.check_date)
     self.day_timer.start(30000)
     self.date_edit.dateChanged.connect(self.refresh)
-    self.refresh()
 
   def selected_date(self):
     d = self.date_edit.date()
@@ -195,12 +123,6 @@ class ExecutionHistory(QWidget):
     today = date.today()
     if today == self.today:
       return
-    try:
-      self.store.prune(today)
-    except sqlite3.Error:
-      logging.exception('실행 이력 자동 삭제 실패')
-      self.info_label.setText('자동 삭제 실패 (로그 확인)')
-      return
     follow_today = self.selected_date() == self.today
     self.today = today
     self.date_edit.blockSignals(True)
@@ -217,40 +139,16 @@ class ExecutionHistory(QWidget):
     self.check_date()
     self.refresh()
 
-  @pyqtSlot(object, object)
-  def account_changed(self, pc_id, character_list):
-    self.schedule_refresh()
-
   def schedule_refresh(self):
     if self.isVisible() and not self.refresh_timer.isActive():
       self.refresh_timer.start()
 
-  @pyqtSlot(object, object)
-  def record_result(self, pc_id, data):
-    try:
-      button = str(data['button_name'])
-      if button in EXCLUDED_BUTTONS:
-        return
-      result = str(data['result'])
-      if result not in RESULT_LABELS:
-        raise ValueError('알 수 없는 실행 결과: ' + result)
-      now = datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')
-      self.store.add(str(pc_id), str(data['character_name']), button,
-                     result, str(data.get('message', '')), now)
-      self.schedule_refresh()
-    except (sqlite3.Error, ValueError, TypeError, KeyError):
-      logging.exception('실행 이력 저장 실패: %s / %r', pc_id, data)
-      self.info_label.setText('실행 이력 저장 실패 (로그 확인)')
-
   def refresh(self, *args):
-    day = self.selected_date()
-    try:
-      records = self.store.records(day)
-    except sqlite3.Error:
-      logging.exception('실행 이력 조회 실패')
-      self.info_label.setText('실행 이력 조회 실패 (로그 확인)')
-      return
+    self.records_requested.emit(self.selected_date())
 
+  def show_records(self, day, records):
+    if day != self.selected_date():
+      return
     self.day_records = {}
     for r in records:
       self.day_records.setdefault((r[1], r[3]), []).append(r)
@@ -353,9 +251,4 @@ class ExecutionHistory(QWidget):
       QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
     if reply != QMessageBox.Yes:
       return
-    try:
-      self.store.delete_all()
-      self.refresh()
-    except sqlite3.Error:
-      logging.exception('실행 이력 전체 삭제 실패')
-      QMessageBox.warning(self, '삭제 실패', '실행 이력을 삭제하지 못했습니다.')
+    self.delete_requested.emit()

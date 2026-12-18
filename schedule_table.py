@@ -1,90 +1,26 @@
-from PyQt5.QtWidgets import QTableWidget,QHeaderView,QVBoxLayout,QTableWidgetItem,QWidget
-from PyQt5.QtCore import Qt,pyqtSignal,QObject
-import random
-import schedule
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import QTableWidget, QHeaderView, QVBoxLayout, QTableWidgetItem, QWidget
 
-class SignalGenerator(QObject):
-  user_signal_schedule_send_command_to_client = pyqtSignal(str, str)
-  
+
 class ScheduleTable(QWidget):
-  def __init__(self,tab):
+  def __init__(self):
     super().__init__()
-    self.tables=[]  #테이블 객체
-    self.tab=tab
-    self.signal_generator = SignalGenerator()
-    for computer_id in self.tab.tab_contents.keys():
-      self.signal_generator.user_signal_schedule_send_command_to_client.connect(self.tab.tab_contents[computer_id].send_command_to_client)
-    
-    # 메인 레이아웃
-    layout = QVBoxLayout()
-    # 테이블 헤더 설정
-    self.table_titles = [
-        ["모닝","오전 우편", "오후 우편", "저녁 우편", "밤 우편"],
-        ["파괴된성채","격전의섬"]
-        # ["파괴된성채", "크루마탑", "안타라스","시즌패스", "격전의섬"]
-    ]
-    # 두 개의 테이블 생성
-    for titles in self.table_titles:
-      table = self.create_table(titles)
+    self.tables = []
+    self.table_layout = QVBoxLayout(self)
+
+  def set_headers(self, headers):
+    for titles in headers:
+      table = QTableWidget(1, 5)
+      table.setHorizontalHeaderLabels(titles)
+      table.verticalHeader().hide()
+      table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+      table.verticalHeader().setSectionResizeMode(QHeaderView.Stretch)
       self.tables.append(table)
-      layout.addWidget(table)
-    self.setLayout(layout)
-      
-  def create_table(self, titles):
-    table = QTableWidget(1, 5)  # 1행 5열 테이블 생성
-    table.setHorizontalHeaderLabels(titles)  # 열 제목 설정
-    table.verticalHeader().setVisible(False)
-    table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch) #수평헤더고 크기가 위젯에 맞춰짐
-    table.verticalHeader().setSectionResizeMode(QHeaderView.Stretch) #수직헤더고 크기가 위젯에 맞춰짐
-    
-    return table
-    
-  def set_data(self): #데이터를 이 함수를 이용해 세팅해줘야 한다
-    pass
+      self.table_layout.addWidget(table)
 
-  def set_schedule_with_button(self, header_title):
-    self.signal_generator.user_signal_schedule_send_command_to_client.emit(header_title, "schedule")
-
-  # 스케줄 설정 함수
-  def setup_schedule(self, schedule_time, table_headers):
-    for table_index, times in enumerate(schedule_time):
-      headers = table_headers[table_index]
-      for idx, scheduled_time in enumerate(times):
-        header_title = headers[idx].split()[-1]  # 현재 컬럼의 헤더 제목
-        # 적어도 한 PC에 해당 버튼이 있으면 등록 (위젯은 저장하지 않음)
-        if any(header_title in tab.button_widgets for tab in self.tab.tab_contents.values()):
-          schedule.every().day.at(scheduled_time).do(self.set_schedule_with_button, header_title).tag('routine')
-        else:
-          print(f"스케줄 등록 제외: 없는 버튼 {header_title}")
-
-  def set_time(self): 
-    schedule_time=[]  #[['09:37', '10:43', '14:40', '18:44', '22:19'], ['13:43', '15:37', '16:44', '21:40', '23:44']]
-    schedule.clear(tag='routine')
-    hours_list=[
-        ["09","10","14","18","22"],
-        ["13", "19"] #파괴, 격섬
-        # ["13","15","16","21","23"] #파괴, 크루마, 안타, 시즌패스, 격섬
-      ]
-    
-    minutes_list=[]
-    for i in range(5):
-      minutes_list.append(str(random.randint(10, 50))) 
-    
-    for idx, table in enumerate(self.tables):
-      hours=hours_list[idx]
-      time_list=[]
-      for column, hour in enumerate(hours):  
-        minutes=random.choice(minutes_list)
-        time=f"{hour}:{minutes}"
-        schedule_time_widget=QTableWidgetItem(time)
-        schedule_time_widget.setTextAlignment(Qt.AlignCenter)
-        table.setItem(0, column, schedule_time_widget)
-        time_list.append(time)
-      schedule_time.append(time_list)
-    self.setup_schedule(schedule_time, self.table_titles)
-
-    
-#시간이 되면 contextmenu가 실행되야 한다.
-
-     
-  # schedule.every().day.at(setTimePostbox[1]).do(schedulePostBox,1).tag('routine')
+  def set_time(self, rows):
+    for table, times in zip(self.tables, rows):
+      for column, at in enumerate(times):
+        item = QTableWidgetItem(at)
+        item.setTextAlignment(Qt.AlignCenter)
+        table.setItem(0, column, item)

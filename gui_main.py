@@ -1,10 +1,7 @@
-import sys
-from PyQt5.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QHBoxLayout, QGroupBox, QWidget,QPushButton,QMessageBox
+from PyQt5.QtWidgets import QMainWindow, QVBoxLayout, QHBoxLayout, QGroupBox, QWidget,QPushButton,QMessageBox
 from PyQt5.QtCore import Qt
 import tab
 import schedule_table
-from json_editor import JsonEditor
-from schedule_manager import Scheduler
 from diamond_status import DiamondStatus
 from PyQt5.QtWidgets import QTabWidget
 from execution_history import ExecutionHistory
@@ -15,7 +12,6 @@ class MainWindow(QMainWindow):
     self.setWindowTitle("Lineage2M")
     self.setGeometry(1920, 800, 960, 1080)
     self.setFixedWidth(960)
-    Scheduler()  #스케쥴러 실행 (이건 또 왜 여기서 호출할까??)
 
 #---main_vbox top 
     #Account, Log, and json 위젯과 레이아웃
@@ -32,11 +28,10 @@ class MainWindow(QMainWindow):
     self.main_bottom_left_groupBox = QGroupBox("Schedule")
     self.main_bottom_left_groupBox.setMaximumHeight(290)
     self.schedule_layout = QVBoxLayout()
-    self.schedule_table=schedule_table.ScheduleTable(self.tab)
+    self.schedule_table=schedule_table.ScheduleTable()
     self.schedule_layout.addWidget(self.schedule_table)
     self.schedule_set_btn = QPushButton("스케줄 설정")
     self.schedule_set_btn.setFixedWidth(100)
-    self.schedule_set_btn.clicked.connect(self.schedule_table.set_time)
     self.schedule_layout.addWidget(self.schedule_set_btn, alignment=Qt.AlignCenter)
     self.main_bottom_left_groupBox.setLayout(self.schedule_layout)
     self.main_bottom_hbox.addWidget(self.main_bottom_left_groupBox, 1)
@@ -80,10 +75,8 @@ class MainWindow(QMainWindow):
 
 
 if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    window = MainWindow()
-    window.show()
-    sys.exit(app.exec_())
+  from main import main
+  raise SystemExit(main(preview=True))
 
 #이미지전송 해쉬 값도 같이 보내서 클라에서 확인하자 서버에서는 확인하지 말고 클라에서 확인해서 틀리면 로그 발생시키자
 #이미지가 지금은 그냥 ui에서 커지는데 뭔가 말풍선 처럼 나와서 커지게 할 수 있을 것 같은데...
