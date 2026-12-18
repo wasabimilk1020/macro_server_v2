@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import (
 )
 
 from shared import ROUTINES
-from storage import RESULT_LABELS
+from storage import RESULT_LABELS, STATUS_BUTTON
 
 
 # 같은 명령으로 저장된 여러 시간대의 우편은 한 열에서 모든 시도를 조회한다.
@@ -51,6 +51,8 @@ class DetailModel(QAbstractTableModel):
     column = index.column()
     if role == Qt.ForegroundRole and column == 3:
       return result_color(result)
+    if button == STATUS_BUTTON:
+      button = 'Status Check'
     values = (stamp[11:19], name, button, RESULT_LABELS.get(result, result), message)
     if role in (Qt.DisplayRole, Qt.ToolTipRole):
       return values[column]
@@ -100,8 +102,7 @@ class ActivityPanel(QWidget):
   def select_item(self, item, column):
     if column == 0:
       return
-    row = item.parent() or item
-    self.character = row.data(1, Qt.UserRole)
+    self.character = item.data(1, Qt.UserRole)
     self.button = self.tab.result_columns[column - FIRST_RESULT] if column >= FIRST_RESULT else None
     self.render()
 
@@ -117,6 +118,8 @@ class ActivityPanel(QWidget):
     buttons = [name for name in ROUTINE_NAMES if name in configured]
     latest = {}
     for record in self.records:
+      if record[3] == STATUS_BUTTON:
+        continue
       latest.setdefault((record[2], record[3]), record)
     extra = sorted({button for _, button in latest} - set(buttons))
     buttons.extend(extra)

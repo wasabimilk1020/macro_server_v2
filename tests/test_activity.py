@@ -86,6 +86,7 @@ class ActivityTest(unittest.TestCase):
     self.tabs.client_status_label("ON", "PC01")
     self.tab.show_status_schedule("12:00", "status_check_button")
     self.tabs.addLog("사냥 멈춰있음", "A", "12:00", 0, "PC01")
+    self.assertEqual(self.tab.rowId["A"].childCount(), 0)
     container = self.tabs.tab_container
     self.assertEqual(container.tabBar().tabTextColor(0).name(), "#cb3b39")
     self.assertEqual(container.tabToolTip(0), "상태 확인 ON · 접속 중 · 오류 있음")
@@ -94,6 +95,26 @@ class ActivityTest(unittest.TestCase):
     self.assertEqual(self.panel.model.rows, records)
     self.tab.reset_status_and_log()
     self.assertEqual(self.tab.rowId["A"].text(FIRST_RESULT), "성공")
+
+  def test_status_failure_is_detail_only(self):
+    record = self.record("B", "EXCEPTION", "10:00", button="status_check_button")
+    self.history.show_records(self.day, [record])
+    self.assertEqual(self.tab.result_columns, ["우편"])
+    self.click(self.tab.rowId["B"], 1)
+    model = self.panel.model
+    self.assertEqual(model.data(model.index(0, 2)), "Status Check")
+    self.assertEqual(model.rows, [record])
+    self.assertFalse(self.tab.active_errors)
+
+  def test_recovery_does_not_clear_unrelated_error(self):
+    for name in ("A", "B"):
+      self.tabs.addLog("사냥 멈춰있음", name, "12:00", 0, "PC01")
+    self.tabs.addLog("창 없음", "A", "12:00", 0, "PC01")
+    self.tabs.addLog("복구", "A", "12:01", 2, "PC01")
+    self.assertEqual(self.tab.active_errors, {("A", "창 없음"), ("B", "사냥 멈춰있음")})
+    self.tab.reset_status_and_log()
+    self.assertFalse(self.tab.active_errors)
+    self.assertIn("오류 없음", self.tabs.tab_container.tabToolTip(0))
 
   def test_wheel_and_bottom_height(self):
     bar = self.tabs.tab_container.tabBar()

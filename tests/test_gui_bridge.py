@@ -90,12 +90,14 @@ class GuiBridgeTest(unittest.TestCase):
 
   def test_status_schedule_survives_account_refresh(self):
     self.tab.run_btn.click()
-    when = self.tab.header_item.text(3)
+    when = self.tab.next_status_label.text()
     self.assertTrue(when)
+    self.assertEqual(self.tab.header_item.text(2), "")
+    self.assertEqual(self.tab.header_item.text(3), "")
     self.ws.disconnect("sid")
     self.ws.connect("new", {"QUERY_STRING": "computer_id=PC01"})
     self.ws.revAccount("new", {"B": 14})
-    self.assertEqual(self.tab.header_item.text(3), when)
+    self.assertEqual(self.tab.next_status_label.text(), when)
     self.assertEqual(self.ws.selected_by_pc["PC01"], ("B",))
     self.assertEqual(len(self.ws.scheduler.get_jobs("chkStatusSchedule_PC01")), 1)
     self.tab.run_btn.click()

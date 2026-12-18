@@ -3,7 +3,8 @@ from datetime import datetime, timedelta
 
 
 RETENTION_DAYS = 30
-EXCLUDED_BUTTONS = {'status_check_button', '재시작', '게임실행', 'CODE'}
+STATUS_BUTTON = 'status_check_button'
+EXCLUDED_BUTTONS = {'재시작', '게임실행', 'CODE'}
 RESULT_LABELS = {
   'SUCCESS': '성공',
   'SKIPPED': '건너뜀',
@@ -78,6 +79,8 @@ class ExecutionStore:
     if button in EXCLUDED_BUTTONS:
       return False
     result = str(data['result'])
+    if button == STATUS_BUTTON and result in ('SUCCESS', 'SKIPPED'):
+      return False
     if result not in RESULT_LABELS:
       raise ValueError('알 수 없는 실행 결과: ' + result)
     now = datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')

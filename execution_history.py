@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import (
   QDialog, QMessageBox
 )
 
-from storage import EXCLUDED_BUTTONS, RESULT_LABELS, retention_start
+from storage import EXCLUDED_BUTTONS, RESULT_LABELS, STATUS_BUTTON, retention_start
 
 
 def latest_by_character(records):
@@ -174,7 +174,8 @@ class ExecutionHistory(QWidget):
     by_pc = {pc: [] for pc in self.pc_ids}
     self.day_records = {}
     for r in records:
-      self.day_records.setdefault((r[1], r[3]), []).append(r)
+      if r[3] != STATUS_BUTTON:
+        self.day_records.setdefault((r[1], r[3]), []).append(r)
       if r[1] in by_pc:
         by_pc[r[1]].append(r)
     for pc, tab in self.tab_contents.items():
@@ -186,7 +187,7 @@ class ExecutionHistory(QWidget):
       names = set()
       for group in self.tab_contents[pc].buttonsFromJson.values():
         for name in group:
-          if name not in EXCLUDED_BUTTONS:
+          if name != STATUS_BUTTON and name not in EXCLUDED_BUTTONS:
             names.add(name)
             if name not in buttons:
               buttons.append(name)

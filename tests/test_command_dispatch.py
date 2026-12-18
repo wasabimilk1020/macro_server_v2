@@ -158,7 +158,7 @@ class CommandDispatchTest(unittest.TestCase):
     for i in range(3):
       job.run()
       if i == 1:
-        self.assertIn("아이템분해", self.tab.header_item.text(3))
+        self.assertIn("아이템분해", self.tab.next_status_label.text())
     status = {"status_check_button": [1, 1, 1, 1, 1], "character_list": {}}
     item = {"아이템분해": [10, 20, 3, 4, 5], "character_list": {"A": 101}}
     self.assertEqual(self.emit.call_args_list, [
@@ -170,7 +170,7 @@ class CommandDispatchTest(unittest.TestCase):
     self.tab.checkStatusRun(False)
     self.assertFalse(scheduler.get_jobs("chkStatusSchedule_PC01"))
     self.assertFalse(self.tab.run_btn.isChecked())
-    self.assertEqual(self.tab.header_item.text(3), "")
+    self.assertEqual(self.tab.next_status_label.text(), "")
 
 
 if __name__ == "__main__":

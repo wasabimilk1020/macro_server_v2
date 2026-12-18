@@ -80,6 +80,13 @@ class ServerCoreTest(unittest.TestCase):
     self.assertEqual(self.ws.scheduler.dispatch.call_count, 2)
     self.assertTrue(all(job.next_run > datetime.now() for job in jobs))
 
+  def test_status_errors_only(self):
+    for result in ("SUCCESS", "SKIPPED", "INVALID_WINDOW", "ROUTINE_FAILED", "EXCEPTION"):
+      self.ws.execution_result("sid1", dict(button_name="status_check_button",
+                                            character_name="A", result=result, message="test"))
+    rows = self.ws.history.records(date.today())
+    self.assertEqual([r[4] for r in rows], ["EXCEPTION", "ROUTINE_FAILED", "INVALID_WINDOW"])
+
   def test_history_and_diamonds_survive_restart(self):
     result = dict(button_name="우편", character_name="A", result="SUCCESS", message="ok")
     self.ws.execution_result("sid1", result)

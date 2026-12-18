@@ -87,7 +87,9 @@ class TabContents(QWidget):
     self.tree_widget.setHeaderLabels(["", "캐릭터", "최근 시각", "현재 상태"])
     self.tree_widget.setAlternatingRowColors(True)
     self.tree_widget.setMinimumHeight(108)
-    self.tree_widget.setIndentation(16)
+    self.tree_widget.setRootIsDecorated(False)
+    self.tree_widget.setItemsExpandable(False)
+    self.tree_widget.setExpandsOnDoubleClick(False)
     header = self.tree_widget.header()
     header.setStretchLastSection(False)
     header.setSectionResizeMode(0, QHeaderView.Fixed)
@@ -142,6 +144,7 @@ class TabContents(QWidget):
     self.character_list=None
     self.header_item=None
     self.status_message = ""
+    self.active_errors = set()
     self.buttonsFromJson={} # JSON 버튼 설정 데이터
     self.button_widgets={}  # 버튼 이름 -> QPushButton 객체
     self.button_group_widgets={}  # 버튼 이름 -> 하위 그룹 버튼
@@ -165,6 +168,8 @@ class TabContents(QWidget):
     self.interval_btn.clicked.connect(self.edit_interval)
     self.show_interval(STATUS_MINUTES)
     self.client_status_horizontal.addWidget(self.interval_btn)
+    self.next_status_label = QLabel()
+    self.client_status_horizontal.addWidget(self.next_status_label)
 
     #reset and Set Account buttons
     self.reset_button = QPushButton("reset")
@@ -225,20 +230,20 @@ class TabContents(QWidget):
 
   def show_status_schedule(self, next_time, next_button):
     checked = next_time is not None
-    self.status_message = next_time or ""
-    if next_button == "아이템분해":
-      self.status_message = f"아이템분해: {next_time}"
+    self.status_message = f"다음 실행 {next_time}" if checked else ""
+    if checked and next_button == "아이템분해":
+      self.status_message += " (아이템분해)"
+    self.next_status_label.setText(self.status_message)
     with QSignalBlocker(self.run_btn):
       self.run_btn.setChecked(checked)
     self.run_btn.setText("ON" if checked else "OFF")
     self.update_tab_status()
-    self.update_status_header()
 
   def update_tab_status(self):
     index = self.tab_container.indexOf(self)
     if index < 0:
       return
-    error = any(row.childCount() for row in self.rowId.values())
+    error = bool(self.active_errors)
     checking = bool(self.status_message)
     # 상태 확인과 접속은 아이콘, 오류는 탭 글자색으로 표시한다.
     pixmap = QPixmap(56, 32)
@@ -267,14 +272,6 @@ class TabContents(QWidget):
       '접속 중' if self.is_online else '미접속',
       '오류 있음' if error else '오류 없음'
     ]))
-
-  def update_status_header(self):
-    if self.header_item is None:
-      return
-    self.header_item.setText(2, "다음 상태 확인" if self.status_message else "")
-    self.header_item.setText(3, self.status_message)
-    for col in (2, 3):
-      self.header_item.setTextAlignment(col, Qt.AlignHCenter)
 
   def load_buttons(self): #json으로 저장 되어 있는 버튼 로드.
     try:
@@ -543,12 +540,12 @@ class TabContents(QWidget):
 
   #트리뷰 Status and Log 초기화 핸들러
   def reset_status_and_log(self):
+    self.active_errors.clear()
     with QSignalBlocker(self.tree_widget):
       for row in self.rowId.values():
         row.setText(2, "")
         row.setText(3, "")
         row.setToolTip(3, "")
-        row.takeChildren()
         row.setCheckState(0, Qt.Checked)
       if self.header_item is not None:
         self.header_item.setCheckState(0, Qt.Checked)
@@ -640,19 +637,17 @@ class Tab(QWidget):
     row.setText(3, log)
     row.setToolTip(3, log)
     if status_msg == 0:
-      child = QTreeWidgetItem(row, ["", "", time, log])
-      child.setToolTip(3, log)
+      tab.active_errors.add((name, log))
       tab.update_tab_status()
     elif status_msg == 2:
-      for i in reversed(range(row.childCount())):
-        if row.child(i).text(3) == "사냥 멈춰있음":
-          row.takeChild(i)
+      tab.active_errors.discard((name, "사냥 멈춰있음"))
       tab.update_tab_status()
 
   def set_account(self, PC_id, character_list, selected=None):
     tab = self.tab_contents[PC_id]
     # 서버가 새 계정 수신 시 전체 선택을 초기화하므로 행 생성 중 중간 상태는 보내지 않는다.
     with QSignalBlocker(tab.tree_widget):
+      tab.active_errors.clear()
       tab.rowId.clear()
       tab.tree_widget.clear()
       tab.character_list = character_list
@@ -674,7 +669,6 @@ class Tab(QWidget):
         row.setCheckState(0, Qt.Checked if name in selected else Qt.Unchecked)
         tab.tree_widget.addTopLevelItem(row)
         tab.rowId[name] = row
-      tab.update_status_header()
 
     if tab.activity.character and tab.activity.character not in tab.rowId:
       tab.activity.show_all()
