@@ -547,6 +547,7 @@ class TabContents(QWidget):
         row.setText(3, "")
         row.setToolTip(3, "")
         row.setCheckState(0, Qt.Checked)
+        row.setForeground(3, QColor())
       if self.header_item is not None:
         self.header_item.setCheckState(0, Qt.Checked)
     self.selection_changed.emit(self.tab_name, self.selected_names())
@@ -642,6 +643,8 @@ class Tab(QWidget):
     elif status_msg == 2:
       tab.active_errors.discard((name, "사냥 멈춰있음"))
       tab.update_tab_status()
+    has_error = any(n == name for n, _ in tab.active_errors)
+    row.setForeground(3, QColor("#cb3b39") if has_error else QColor())
 
   def set_account(self, PC_id, character_list, selected=None):
     tab = self.tab_contents[PC_id]
