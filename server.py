@@ -23,7 +23,7 @@ class WebSocketServer:
     self.host = host
     self.port = port
     self.on_event = on_event
-    self.sio = Server(async_mode='gevent', ping_interval=10, ping_timeout=20)
+    self.sio = Server(async_mode='gevent', ping_interval=10, ping_timeout=20,always_connect=True)
     self.server = None
     self.pcList = {}  # 클라이언트 리스트 {"PC01": sid}
     self.sid_to_pc = {} #{"sid":"PC01"}
