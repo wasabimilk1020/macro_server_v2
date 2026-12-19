@@ -27,7 +27,7 @@ def summarize(records, roster=None):
   if roster is not None:
     targets.update(roster)
   total = len(targets)
-  success = sum(r[4] == 'SUCCESS' for r in latest.values())
+  success = sum(r[4] in ('SUCCESS', 'MANUAL') for r in latest.values())
   skipped = sum(r[4] == 'SKIPPED' for r in latest.values())
   failure = len(latest) - success - skipped
   pending = total - len(latest)
@@ -77,6 +77,11 @@ class ExecutionHistory(QWidget):
     top.addWidget(self.today_btn)
     top.addWidget(self.refresh_btn)
     top.addWidget(self.overview_btn)
+    self.alert_btn = QPushButton()
+    self.alert_btn.setCheckable(True)
+    self.alert_btn.setToolTip("전체 PC의 Windows 오류 알림")
+    self.show_alerts(True)
+    top.addWidget(self.alert_btn)
     self.info_label = QLabel()
     top.addWidget(self.info_label, 1)
     top.addWidget(self.delete_btn)
@@ -101,7 +106,7 @@ class ExecutionHistory(QWidget):
     overview_layout = QVBoxLayout(self.overview)
     overview_layout.addWidget(self.table)
     overview_layout.addWidget(QLabel(
-      '성공/대상 · * 기록된 캐릭터 기준 · 더블클릭하면 상세 이력이 열립니다.'
+      '완료(수동 포함)/대상 · * 기록된 캐릭터 기준 · 더블클릭하면 상세 이력이 열립니다.'
     ))
     top.setContentsMargins(0, 0, 0, 0)
     self.setLayout(top)
@@ -114,6 +119,10 @@ class ExecutionHistory(QWidget):
     self.day_timer.timeout.connect(self.check_date)
     self.day_timer.start(30000)
     self.date_edit.dateChanged.connect(self.change_date)
+
+  def show_alerts(self, enabled):
+    self.alert_btn.setChecked(enabled)
+    self.alert_btn.setText("알림 ON" if enabled else "알림 OFF")
 
   def show_overview(self):
     self.overview.setWindowTitle(f'전체 PC 실행 이력 · {self.selected_date()}')
@@ -227,8 +236,9 @@ class ExecutionHistory(QWidget):
             bg, fg = colors[state]
             item.setBackground(QColor(bg))
             item.setForeground(QColor(fg))
-          item.setToolTip('성공 {} / 실패 {} / 건너뜀 {} / 미실행 {}\n{}'.format(
-            success, failure, skipped, pending,
+          manual = sum(r[4] == 'MANUAL' for r in latest_by_character(rows).values())
+          item.setToolTip('자동 {} / 수동 {} / 실패 {} / 건너뜀 {} / 미실행 {}\n{}'.format(
+            success - manual, manual, failure, skipped, pending,
             '전체 캐릭터 기준' if roster is not None else '기록된 캐릭터만 집계 (*: 전체 대상 미확인)'
           ))
           self.table.setItem(row, col, item)
@@ -273,7 +283,7 @@ class ExecutionHistory(QWidget):
 
   def delete_history(self, *args):
     reply = QMessageBox.question(self, '실행 이력 삭제',
-      '모든 날짜의 실행 이력을 삭제하시겠습니까?\n삭제된 기록은 복구할 수 없습니다.',
+      '모든 날짜의 실행 이력과 미해결 오류를 삭제하시겠습니까?\n삭제된 기록은 복구할 수 없습니다.',
       QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
     if reply != QMessageBox.Yes:
       return

@@ -24,6 +24,9 @@ class GuiServer:
     self.peer = None
     self.outbox = None
     self.actions = {
+      "set_alerts": server.set_alerts,
+      "resolve_error": server.resolve_error,
+      "reset_errors": server.reset_errors,
       "request_account": server.request_account,
       "send_command": server.send_command,
       "set_buttons": self.set_buttons,
@@ -69,7 +72,7 @@ class GuiServer:
     action, args = json.loads(line)
     if not isinstance(args, list) or action not in self.actions:
       raise ValueError("지원하지 않는 GUI 요청")
-    if action not in ("set_time", "load_diamonds", "load_history", "delete_history"):
+    if action not in ("set_alerts", "set_time", "load_diamonds", "load_history", "delete_history"):
       if not args or args[0] not in self.server.buttons_by_pc:
         raise ValueError("등록되지 않은 PC")
     self.actions[action](*args)

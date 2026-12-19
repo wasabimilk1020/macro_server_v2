@@ -104,6 +104,9 @@ class GuiClient(QObject):
   def load_history(self, day):
     self.send("load_history", day.isoformat())
 
+  set_alerts = partialmethod(send, "set_alerts")
+  resolve_error = partialmethod(send, "resolve_error")
+  reset_errors = partialmethod(send, "reset_errors")
   request_account = partialmethod(send, "request_account")
   send_command = partialmethod(send, "send_command")
   set_buttons = partialmethod(send, "set_buttons")

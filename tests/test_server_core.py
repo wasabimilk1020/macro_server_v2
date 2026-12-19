@@ -80,6 +80,65 @@ class ServerCoreTest(unittest.TestCase):
     self.assertEqual(self.ws.scheduler.dispatch.call_count, 2)
     self.assertTrue(all(job.next_run > datetime.now() for job in jobs))
 
+  def test_first_error_per_character_and_rearm(self):
+    ws = self.ws
+    def send(button, result="ROUTINE_FAILED", name="A"):
+      ws.execution_result("sid1", dict(button_name=button, character_name=name, result=result))
+    with patch("server.gevent.get_hub") as hub:
+      spawn = hub.return_value.threadpool.spawn
+      send("우편")
+      send("우편")
+      send("모닝")
+      send("우편", "SUCCESS")
+      send("모닝", "SKIPPED")
+      send("기타")
+      self.assertEqual(spawn.call_count, 1)
+      send("우편", name="B")
+      self.assertEqual(spawn.call_count, 2)
+      send("모닝", "SUCCESS")
+      send("기타", "SUCCESS")
+      send("우편")
+      self.assertEqual(spawn.call_count, 3)
+      ws.set_alerts(False)
+      send("우편", name="C")
+      ws.set_alerts(True)
+      send("모닝", name="C")
+      self.assertEqual(spawn.call_count, 3)
+    ws.set_alerts(False)
+    second = self.make_server()
+    self.assertFalse(second.alerts)
+    self.assertEqual(len(second.gui_snapshot()["errors"]), 4)
+    second.delete_history()
+    self.assertFalse(second.history.open_errors())
+
+  def test_manual_and_stale_request(self):
+    ws = self.ws
+    ws.set_alerts(False)
+    data = dict(button_name="우편", character_name="A", result="ROUTINE_FAILED")
+    ws.execution_result("sid1", data)
+    first, = ws.history.open_errors()
+    ws.execution_result("sid1", data)
+    ws.resolve_error("PC01", first[0], first[6], True)
+    current, = ws.history.open_errors()
+    self.assertNotEqual(current[0], first[0])
+    for _ in range(2):
+      ws.resolve_error("PC01", current[0], current[6], True)
+    self.assertFalse(ws.history.open_errors())
+    self.assertEqual([r[4] for r in ws.history.records(date.today())],
+                     ["MANUAL", "ROUTINE_FAILED", "ROUTINE_FAILED"])
+
+  def test_recovery_does_not_clear_unrelated_error(self):
+    ws = self.ws
+    ws.set_alerts(False)
+    for button in ("우편", "status_check_button"):
+      ws.execution_result("sid1", dict(button_name=button, character_name="A",
+                                        result="SLEEP_FAILED", message="사냥 멈춰있음"))
+    ws.logEvent("sid1", ["복구", "A", 2])
+    self.assertEqual([r[3] for r in ws.history.open_errors()], ["우편"])
+    ws.reset_errors("PC01")
+    self.assertFalse(ws.history.open_errors())
+    self.assertEqual(len(ws.history.records(date.today())), 2)
+
   def test_status_errors_only(self):
     for result in ("SUCCESS", "SKIPPED", "INVALID_WINDOW", "ROUTINE_FAILED", "EXCEPTION"):
       self.ws.execution_result("sid1", dict(button_name="status_check_button",

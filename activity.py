@@ -3,7 +3,7 @@ from datetime import date
 from PyQt5.QtCore import QAbstractTableModel, QModelIndex, QSignalBlocker, Qt
 from PyQt5.QtGui import QBrush, QColor
 from PyQt5.QtWidgets import (
-  QAbstractItemView, QHBoxLayout, QLabel, QPushButton, QTableView,
+  QAbstractItemView, QHBoxLayout, QLabel, QMenu, QPushButton, QTableView,
   QVBoxLayout, QWidget
 )
 
@@ -17,6 +17,8 @@ FIRST_RESULT = 4
 
 
 def result_color(result):
+  if result == 'MANUAL':
+    return QColor('#2563bb')
   if result == 'SUCCESS':
     return QColor('#18744b')
   if result == 'SKIPPED':
@@ -91,8 +93,46 @@ class ActivityPanel(QWidget):
     layout.setSpacing(0)
     layout.addLayout(bar)
     layout.addWidget(self.view)
+    for widget in (tab.tree_widget, self.view):
+      widget.setContextMenuPolicy(Qt.CustomContextMenu)
+    tab.tree_widget.customContextMenuRequested.connect(self.tree_menu)
+    self.view.customContextMenuRequested.connect(self.detail_menu)
     tab.tree_widget.itemClicked.connect(self.select_item)
     self.render()
+
+  def tree_menu(self, pos):
+    tree = self.tab.tree_widget
+    item = tree.itemAt(pos)
+    col = tree.columnAt(pos.x())
+    if item is None or col < 3:
+      return
+    name = item.data(1, Qt.UserRole)
+    records = [r for r in self.tab.active_errors if r[2] == name]
+    if col >= FIRST_RESULT:
+      records = [r for r in records if (r[0], r[6]) == item.data(col, Qt.UserRole)]
+    self.error_menu(tree, pos, records)
+
+  def detail_menu(self, pos):
+    index = self.view.indexAt(pos)
+    if index.isValid():
+      key = self.model.rows[index.row()]
+      self.error_menu(self.view, pos, [r for r in self.tab.active_errors if r[0] == key[0] and r[6] == key[6]])
+
+  def error_menu(self, widget, pos, records):
+    if not records:
+      return
+    menu = QMenu(self)
+    actions = {}
+    for r in records:
+      label = "Status Check" if r[3] == STATUS_BUTTON else r[3]
+      target = menu.addMenu(label) if len(records) > 1 else menu
+      actions[target.addAction(f"{label} 수동 완료 처리")] = (r, True)
+      actions[target.addAction(f"{label} 오류 표시만 해제")] = (r, False)
+    choice = menu.exec_(widget.viewport().mapToGlobal(pos))
+    if choice in actions:
+      record, manual = actions[choice]
+      self.tab.resolve_requested.emit(self.tab.tab_name, record[0], record[6], manual)
+    menu.deleteLater()
 
   def show_all(self):
     self.character = self.button = None
@@ -136,10 +176,11 @@ class ActivityPanel(QWidget):
       for col, button in enumerate(buttons, FIRST_RESULT):
         for name, row in tab.rowId.items():
           record = latest.get((name, button))
+          row.setData(col, Qt.UserRole, (record[0], record[6]) if record else None)
           if record:
             result = record[4]
             label = RESULT_LABELS.get(result, result)
-            row.setText(col, {'SUCCESS': '성공', 'SKIPPED': '건너뜀'}.get(result, '실패'))
+            row.setText(col, {'SUCCESS': '성공', 'MANUAL': '수동 완료', 'SKIPPED': '건너뜀'}.get(result, '실패'))
             row.setForeground(col, QBrush(result_color(result)))
             row.setToolTip(col, f'{record[6][:19]} · {label}\n{record[5]}')
           else:

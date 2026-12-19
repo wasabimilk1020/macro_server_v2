@@ -86,11 +86,13 @@ class ActivityTest(unittest.TestCase):
     self.tabs.client_status_label("ON", "PC01")
     self.tab.show_status_schedule("12:00", "status_check_button")
     self.tabs.addLog("사냥 멈춰있음", "A", "12:00", 0, "PC01")
+    self.tab.show_errors([self.record("A", "ROUTINE_FAILED", "12:00")])
     self.assertEqual(self.tab.rowId["A"].childCount(), 0)
     container = self.tabs.tab_container
     self.assertEqual(container.tabBar().tabTextColor(0).name(), "#cb3b39")
     self.assertEqual(container.tabToolTip(0), "상태 확인 ON · 접속 중 · 오류 있음")
     self.tabs.addLog("복구", "A", "12:01", 2, "PC01")
+    self.tab.show_errors([])
     self.assertIn("오류 없음", container.tabToolTip(0))
     self.assertEqual(self.panel.model.rows, records)
     self.tab.reset_status_and_log()
@@ -106,15 +108,18 @@ class ActivityTest(unittest.TestCase):
     self.assertEqual(model.rows, [record])
     self.assertFalse(self.tab.active_errors)
 
-  def test_recovery_does_not_clear_unrelated_error(self):
-    for name in ("A", "B"):
-      self.tabs.addLog("사냥 멈춰있음", name, "12:00", 0, "PC01")
-    self.tabs.addLog("창 없음", "A", "12:00", 0, "PC01")
-    self.tabs.addLog("복구", "A", "12:01", 2, "PC01")
-    self.assertEqual(self.tab.active_errors, {("A", "창 없음"), ("B", "사냥 멈춰있음")})
-    self.tab.reset_status_and_log()
-    self.assertFalse(self.tab.active_errors)
-    self.assertIn("오류 없음", self.tabs.tab_container.tabToolTip(0))
+  def test_manual_action_uses_selected_failure(self):
+    record = self.record("A", "ROUTINE_FAILED", "14:00")
+    self.history.show_records(self.day, [record])
+    self.tab.show_errors([record])
+    spy = QSignalSpy(self.tab.resolve_requested)
+    tree = self.tab.tree_widget
+    rect = tree.visualItemRect(self.tab.rowId["A"])
+    pos = QPoint(tree.columnViewportPosition(FIRST_RESULT) + 5, rect.center().y())
+    with patch("activity.QMenu.exec_", lambda menu, point: menu.actions()[0]):
+      self.panel.tree_menu(pos)
+    self.assertEqual(list(spy), [["PC01", record[0], record[6], True]])
+    self.assertEqual(self.tab.selected_names(), ["B"])
 
   def test_wheel_and_bottom_height(self):
     bar = self.tabs.tab_container.tabBar()

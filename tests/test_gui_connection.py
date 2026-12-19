@@ -70,6 +70,26 @@ class GuiConnectionTest(unittest.TestCase):
     self.wait(lambda: client.ready)
     return win, client
 
+  def test_error_restore_alert_toggle_and_manual(self):
+    win, client = self.connect_gui()
+    win.execution_history.alert_btn.click()
+    self.wait(lambda: not self.ws.alerts)
+    client.close()
+    self.wait(lambda: self.gui.peer is None)
+    self.ws.execution_result("sid", dict(button_name="우편", character_name="A",
+                                         result="ROUTINE_FAILED", message="창 없음"))
+    other, _ = self.connect_gui()
+    tab = other.tab.tab_contents["PC01"]
+    self.assertEqual(other.execution_history.alert_btn.text(), "알림 OFF")
+    row = tab.rowId["A"]
+    self.assertEqual(row.foreground(3).color().name(), "#cb3b39")
+    r, = tab.active_errors
+    tab.resolve_requested.emit("PC01", r[0], r[6], True)
+    other.show()
+    self.wait(lambda: not tab.active_errors and row.text(4) == "수동 완료")
+    self.assertEqual(row.foreground(4).color().name(), "#2563bb")
+    self.assertEqual(other.execution_history.table.item(0, 1).text(), "1/2")
+
   def test_interval_button_and_reconnect(self):
     win, client = self.connect_gui()
     tab = win.tab.tab_contents["PC01"]

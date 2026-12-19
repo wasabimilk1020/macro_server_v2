@@ -5,9 +5,10 @@ from PyQt5.QtWidgets import (
   QInputDialog, QMessageBox, QButtonGroup, QWidgetAction, QScrollArea, QSplitter
 )
 from PyQt5.QtCore import QSize, Qt, QVariantAnimation, QSignalBlocker, pyqtSignal
-from PyQt5.QtGui import QPainter, QPen, QColor, QPixmap, QIcon, QMovie, QStandardItemModel
+from PyQt5.QtGui import QBrush, QPainter, QPen, QColor, QPixmap, QIcon, QMovie, QStandardItemModel
 from activity import ActivityPanel
 from shared import MAX_STATUS_MINUTES, STATUS_MINUTES
+from storage import STATUS_BUTTON
 from json_editor import JsonEditor
 import sys
 import json
@@ -71,6 +72,8 @@ class TabContents(QWidget):
   command_requested = pyqtSignal(str, str, str)
   buttons_changed = pyqtSignal(str, object)
   selection_changed = pyqtSignal(str, object)
+  resolve_requested = pyqtSignal(str, int, str, bool)
+  reset_requested = pyqtSignal(str)
   interval_requested = pyqtSignal(str, int)
   status_requested = pyqtSignal(str, bool)
   account_requested = pyqtSignal(str)
@@ -144,7 +147,7 @@ class TabContents(QWidget):
     self.character_list=None
     self.header_item=None
     self.status_message = ""
-    self.active_errors = set()
+    self.active_errors = []
     self.buttonsFromJson={} # JSON 버튼 설정 데이터
     self.button_widgets={}  # 버튼 이름 -> QPushButton 객체
     self.button_group_widgets={}  # 버튼 이름 -> 하위 그룹 버튼
@@ -538,16 +541,31 @@ class TabContents(QWidget):
     for btn_name in list(self.animations):
       self.stop_animation(btn_name)
 
-  #트리뷰 Status and Log 초기화 핸들러
+  def show_errors(self, records):
+    previous = self.active_errors
+    self.active_errors = records
+    for name, row in self.rowId.items():
+      errors = [r for r in records if r[2] == name]
+      old_messages = {r[5] or "미해결 오류" for r in previous if r[2] == name}
+      if not row.text(3) or row.text(3).removeprefix("루틴 실행 오류: ") in old_messages:
+        row.setText(3, (errors[0][5] or "미해결 오류") if errors else "")
+        row.setText(2, errors[0][6][:16] if errors else "")
+      row.setForeground(3, QBrush(QColor("#cb3b39")) if errors else QBrush())
+      tips = []
+      for r in errors:
+        routine = "Status Check" if r[3] == STATUS_BUTTON else r[3]
+        tips.append(f"{routine} · {r[5]}")
+      row.setToolTip(3, "\n".join(tips) or row.text(3))
+    self.update_tab_status()
+
   def reset_status_and_log(self):
-    self.active_errors.clear()
+    self.reset_requested.emit(self.tab_name)
     with QSignalBlocker(self.tree_widget):
       for row in self.rowId.values():
         row.setText(2, "")
         row.setText(3, "")
         row.setToolTip(3, "")
         row.setCheckState(0, Qt.Checked)
-        row.setForeground(3, QColor())
       if self.header_item is not None:
         self.header_item.setCheckState(0, Qt.Checked)
     self.selection_changed.emit(self.tab_name, self.selected_names())
@@ -636,21 +654,12 @@ class Tab(QWidget):
       return
     row.setText(2, time)
     row.setText(3, log)
-    row.setToolTip(3, log)
-    if status_msg == 0:
-      tab.active_errors.add((name, log))
-      tab.update_tab_status()
-    elif status_msg == 2:
-      tab.active_errors.discard((name, "사냥 멈춰있음"))
-      tab.update_tab_status()
-    has_error = any(n == name for n, _ in tab.active_errors)
-    row.setForeground(3, QColor("#cb3b39") if has_error else QColor())
+    tab.show_errors(tab.active_errors)
 
   def set_account(self, PC_id, character_list, selected=None):
     tab = self.tab_contents[PC_id]
     # 서버가 새 계정 수신 시 전체 선택을 초기화하므로 행 생성 중 중간 상태는 보내지 않는다.
     with QSignalBlocker(tab.tree_widget):
-      tab.active_errors.clear()
       tab.rowId.clear()
       tab.tree_widget.clear()
       tab.character_list = character_list
@@ -676,7 +685,7 @@ class Tab(QWidget):
     if tab.activity.character and tab.activity.character not in tab.rowId:
       tab.activity.show_all()
     tab.activity.update_tree()
-    tab.update_tab_status()
+    tab.show_errors(tab.active_errors)
 
   def client_status_label(self, status, PC_id):
     tab = self.tab_contents[PC_id]

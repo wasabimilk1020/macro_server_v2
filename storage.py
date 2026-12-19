@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta
 
 
@@ -6,6 +7,7 @@ RETENTION_DAYS = 30
 STATUS_BUTTON = 'status_check_button'
 EXCLUDED_BUTTONS = {'재시작', '게임실행', 'CODE'}
 RESULT_LABELS = {
+  'MANUAL': '수동 완료',
   'SUCCESS': '성공',
   'SKIPPED': '건너뜀',
   'INVALID_WINDOW': '윈도우 없음',
@@ -42,10 +44,20 @@ class ExecutionStore:
       ON execution_history (executed_at)
     ''')
 
+    self.execute('''
+      CREATE TABLE IF NOT EXISTS open_errors (
+        pc TEXT, name TEXT, routine TEXT, failure_id INTEGER UNIQUE,
+        PRIMARY KEY (pc, name, routine),
+        FOREIGN KEY (failure_id) REFERENCES execution_history(id) ON DELETE CASCADE
+      )
+    ''')
+    self.execute('CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value INTEGER)')
+
   def execute(self, sql, params=(), read=False):
     db = sqlite3.connect(self.db_path)
     try:
       with db:
+        db.execute("PRAGMA foreign_keys=ON")
         cursor = db.execute(sql, params)
         if read:
           return cursor.fetchall()
@@ -74,19 +86,60 @@ class ExecutionStore:
   def delete_all(self):
     self.execute('DELETE FROM execution_history')
 
+  def open_errors(self):
+    return self.execute("""
+      SELECT h.id, h.pc_id, h.character_name, h.button_name, h.result, h.message, h.executed_at
+      FROM open_errors e JOIN execution_history h ON h.id=e.failure_id ORDER BY h.id DESC
+    """, read=True)
+
+  def alerts_enabled(self):
+    rows = self.execute("SELECT value FROM preferences WHERE key='alerts'", read=True)
+    return bool(rows[0][0]) if rows else True
+
+  def set_alerts(self, enabled):
+    if type(enabled) is not bool:
+      raise ValueError("잘못된 알림 설정")
+    self.execute("INSERT OR REPLACE INTO preferences VALUES ('alerts', ?)", (enabled,))
+
+  def resolve(self, pc, failure_id, stamp, manual):
+    with closing(sqlite3.connect(self.db_path)) as db, db:
+      db.execute("BEGIN IMMEDIATE")
+      row = db.execute("""
+        SELECT e.name, e.routine FROM open_errors e JOIN execution_history h ON h.id=e.failure_id
+        WHERE e.pc=? AND e.failure_id=? AND h.executed_at=?
+      """, (pc, failure_id, stamp)).fetchone()
+      if not row:
+        return False
+      if manual:
+        db.execute("""
+          INSERT INTO execution_history (pc_id, character_name, button_name, result, message, executed_at)
+          VALUES (?, ?, ?, 'MANUAL', ?, ?)
+        """, (pc, *row, f"실패 #{failure_id} 직접 처리", datetime.now().isoformat(" ", "microseconds")))
+      db.execute("DELETE FROM open_errors WHERE failure_id=?", (failure_id,))
+      return True
+
   def record_result(self, pc_id, data):
     button = str(data['button_name'])
-    if button in EXCLUDED_BUTTONS:
-      return False
     result = str(data['result'])
-    if button == STATUS_BUTTON and result in ('SUCCESS', 'SKIPPED'):
-      return False
-    if result not in RESULT_LABELS:
+    if result not in RESULT_LABELS or result == 'MANUAL':
       raise ValueError('알 수 없는 실행 결과: ' + result)
-    now = datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')
-    self.add(str(pc_id), str(data['character_name']), button,
-             result, str(data.get('message', '')), now)
-    return True
+    if button in EXCLUDED_BUTTONS or (button == STATUS_BUTTON and result == 'SKIPPED'):
+      return False, False
+    key = (pc_id, str(data['character_name']), button)
+    save = button != STATUS_BUTTON or result != 'SUCCESS'
+    first = False
+    with closing(sqlite3.connect(self.db_path)) as db, db:
+      if save:
+        cursor = db.execute("""
+          INSERT INTO execution_history (pc_id, character_name, button_name, result, message, executed_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+        """, (*key, result, str(data.get('message', '')), datetime.now().isoformat(" ", "microseconds")))
+      if result == 'SUCCESS':
+        db.execute("DELETE FROM open_errors WHERE pc=? AND name=? AND routine=?", key)
+      elif result != 'SKIPPED':
+        first = not db.execute("SELECT 1 FROM open_errors WHERE pc=? AND name=?", key[:2]).fetchone()
+        db.execute("INSERT OR REPLACE INTO open_errors VALUES (?, ?, ?, ?)", (*key, cursor.lastrowid))
+    return save, first
 
 
 class DiamondStore:

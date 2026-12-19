@@ -21,6 +21,8 @@ class GuiBridge(QObject):
     diamonds = window.diamond_status
     self.handlers = {
       "request_failed": lambda message: QMessageBox.warning(window, "요청 실패", message),
+      "alerts": self.history.show_alerts,
+      "errors": self.show_errors,
       "log": self.tabs.addLog,
       "set_account": self.set_account,
       "client_status": self.client_status,
@@ -44,6 +46,8 @@ class GuiBridge(QObject):
     server.on_event = self.notify
 
     for tab in self.tabs.tab_contents.values():
+      tab.resolve_requested.connect(server.resolve_error)
+      tab.reset_requested.connect(server.reset_errors)
       tab.command_requested.connect(server.send_command)
       tab.account_requested.connect(server.request_account)
       tab.buttons_changed.connect(server.set_buttons)
@@ -51,6 +55,7 @@ class GuiBridge(QObject):
       tab.interval_requested.connect(server.set_status_interval)
       tab.status_requested.connect(server.set_status)
 
+    self.history.alert_btn.clicked.connect(server.set_alerts)
     window.schedule_table.set_headers([[title for title, _ in group] for group in ROUTINES])
     window.schedule_set_btn.clicked.connect(lambda: server.set_time())
     diamonds.records_requested.connect(server.load_diamonds)
@@ -58,7 +63,13 @@ class GuiBridge(QObject):
     self.history.records_requested.connect(server.load_history)
     self.history.delete_requested.connect(server.delete_history)
 
+  def show_errors(self, records):
+    for pc, tab in self.tabs.tab_contents.items():
+      tab.show_errors([r for r in records if r[1] == pc])
+
   def restore(self, state):
+    self.history.show_alerts(state.get("alerts", True))
+    self.show_errors(state.get("errors", []))
     for pc, tab in self.tabs.tab_contents.items():
       self.client_status("ON" if pc in state["online"] else "OFF", pc)
       self.tabs.set_account(pc, state["accounts"].get(pc), state["selected"].get(pc, []))

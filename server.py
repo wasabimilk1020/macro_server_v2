@@ -15,7 +15,7 @@ import utils
 from shared import GUI_PORT, MAX_STATUS_MINUTES, PC_COUNT, STATUS_MINUTES
 from gui_server import GuiServer
 from schedule_manager import Scheduler
-from storage import DiamondStore, ExecutionStore
+from storage import DiamondStore, ExecutionStore, STATUS_BUTTON
 
 
 class WebSocketServer:
@@ -36,6 +36,7 @@ class WebSocketServer:
       self.set_buttons(pc_id, groups)
 
     self.history = ExecutionStore(Path(data_dir) / "execution_history.db")
+    self.alerts = self.history.alerts_enabled()
     self.diamonds = DiamondStore(Path(data_dir) / "diamond.db")
     self.scheduler = Scheduler(self.run_scheduled, self.notify)
 
@@ -72,6 +73,8 @@ class WebSocketServer:
 
   def gui_snapshot(self):
     return {
+      "errors": self.history.open_errors(),
+      "alerts": self.alerts,
       "online": list(self.pcList),
       "accounts": self.characters_by_pc,
       "selected": self.selected_by_pc,
@@ -255,6 +258,18 @@ class WebSocketServer:
     if computer_id is None:
       return
 
+    if status_msg == 2:
+      # 사냥 복구 신호는 다른 루틴의 실패를 완료 처리하지 않는다.
+      try:
+        self.history.execute("""
+          DELETE FROM open_errors WHERE pc=? AND name=? AND routine=?
+          AND failure_id IN (SELECT id FROM execution_history WHERE message='사냥 멈춰있음')
+        """, (computer_id, str(character_name), STATUS_BUTTON))
+        self.publish_errors()
+      except sqlite3.Error:
+        utils.logging.exception("사냥 복구 상태 저장 실패")
+        self.notify("history_error", "사냥 복구 상태 저장 실패")
+
     #현재 시간
     now = datetime.datetime.now()
     nowDatetime=now.strftime('%Y-%m-%d %H:%M')
@@ -316,13 +331,62 @@ class WebSocketServer:
       utils.logging.warning("등록되지 않은 SID: %s", sid)
       return
     try:
-      saved = self.history.record_result(computer_id, data)
+      saved, first = self.history.record_result(computer_id, data)
+      self.publish_errors()
     except (sqlite3.Error, ValueError, TypeError, KeyError):
       utils.logging.exception("실행 이력 저장 실패: %s / %r", computer_id, data)
       self.notify("history_error", "실행 이력 저장 실패 (로그 확인)")
       return
     if saved:
       self.notify("history_changed")
+
+    if first and self.alerts:
+      routine = data["button_name"]
+      if routine == STATUS_BUTTON:
+        routine = "Status Check"
+      gevent.get_hub().threadpool.spawn(
+        self.show_toast, computer_id, str(data["character_name"]), routine, data.get("message") or data["result"]
+      )
+
+  @staticmethod
+  def show_toast(pc, name, routine, message):
+    if sys.platform != "win32":
+      return
+    initialized = False
+    try:
+      import ctypes
+      # gevent 작업 스레드에서도 Windows Runtime을 초기화한다.
+      runtime = ctypes.windll.combase
+      initialized = runtime.RoInitialize(1) >= 0
+      from windows_toasts import Toast, WindowsToaster
+      toast = Toast()
+      toast.text_fields = [f"{pc} · {name} 오류", f"{routine} · {message}"]
+      WindowsToaster("Lin2M").show_toast(toast)
+    except Exception:
+      utils.logging.exception("Windows 알림 실패 pc=%s name=%s", pc, name)
+    finally:
+      if initialized:
+        runtime.RoUninitialize()
+
+  def set_alerts(self, enabled):
+    try:
+      self.history.set_alerts(enabled)
+      self.alerts = enabled
+    finally:
+      self.notify("alerts", self.alerts)
+
+  def publish_errors(self):
+    self.notify("errors", self.history.open_errors())
+
+  def resolve_error(self, pc, failure_id, stamp, manual):
+    if type(manual) is not bool or not self.history.resolve(pc, failure_id, stamp, manual):
+      self.notify("request_failed", "이미 처리되었거나 변경된 오류입니다.")
+    self.publish_errors()
+    self.notify("history_changed")
+
+  def reset_errors(self, pc):
+    self.history.execute("DELETE FROM open_errors WHERE pc=?", (pc,))
+    self.publish_errors()
 
   def load_history(self, day):
     try:
@@ -336,6 +400,7 @@ class WebSocketServer:
   def prune_history(self):
     try:
       self.history.prune(datetime.date.today())
+      self.publish_errors()
     except sqlite3.Error:
       utils.logging.exception("실행 이력 자동 삭제 실패")
       self.notify("history_error", "자동 삭제 실패 (로그 확인)")
@@ -343,6 +408,7 @@ class WebSocketServer:
   def delete_history(self):
     try:
       self.history.delete_all()
+      self.publish_errors()
     except sqlite3.Error:
       utils.logging.exception("실행 이력 전체 삭제 실패")
       self.notify("delete_failed", "실행 이력을 삭제하지 못했습니다.")
