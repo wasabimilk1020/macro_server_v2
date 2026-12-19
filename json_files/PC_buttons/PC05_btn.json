@@ -178,13 +178,6 @@
             "yRange": 40,
             "charging": 5
         },
-        "아이템분해": {
-            "x": 15,
-            "y": 25,
-            "xRange": 40,
-            "yRange": 40,
-            "charging": 0
-        },
         "스킬북분해": {
             "x": 15,
             "y": 25,
@@ -193,13 +186,6 @@
             "charging": 0
         },
         "아이템삭제": {
-            "x": 15,
-            "y": 25,
-            "xRange": 40,
-            "yRange": 40,
-            "charging": 0
-        },
-        "일괄사용": {
             "x": 15,
             "y": 25,
             "xRange": 40,
@@ -227,6 +213,20 @@
             "yRange": 40,
             "charging": 0
         },
+        "일괄사용": {
+            "x": 15,
+            "y": 25,
+            "xRange": 40,
+            "yRange": 40,
+            "charging": 0
+        },
+        "거래소": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
         "신탁서": {
             "x": 15,
             "y": 25,
@@ -240,6 +240,13 @@
             "xRange": 0,
             "yRange": 0,
             "charging": 2
+        },
+        "아이템분해": {
+            "x": 15,
+            "y": 25,
+            "xRange": 40,
+            "yRange": 40,
+            "charging": 0
         },
         "클래스합성": {
             "x": 0,
@@ -260,13 +267,6 @@
             "y": 10,
             "xRange": 10,
             "yRange": 10,
-            "charging": 0
-        },
-        "거래소": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
             "charging": 0
         },
         "재등록": {

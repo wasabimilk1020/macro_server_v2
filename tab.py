@@ -183,6 +183,8 @@ class TabContents(QWidget):
     self.set_account_btn=QPushButton("Set Account")
     self.set_account_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
     self.set_account_btn.clicked.connect(self.set_account_fct)
+    self.set_account_btn.setContextMenuPolicy(Qt.CustomContextMenu)
+    self.set_account_btn.customContextMenuRequested.connect(self.show_context_menu)
 
     self.status_reset_btn_layout = QHBoxLayout()  #status 라벨과 reset 버튼 메인 레이아웃
     self.status_reset_btn_layout.addLayout(self.client_status_horizontal)
@@ -603,6 +605,8 @@ class TabContents(QWidget):
           self.tab_contents[computer_id].checkStatusRun(True)
         elif button_name =="ON":
           self.tab_contents[computer_id].checkStatusRun(False)
+        elif button_name == "Set Account":
+          self.tab_contents[computer_id].set_account_fct()
         else:
           self.tab_contents[computer_id].send_command_to_client(button_name, "all_pcs")
 

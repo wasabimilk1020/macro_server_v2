@@ -352,21 +352,18 @@ class WebSocketServer:
   def show_toast(pc, name, routine, message):
     if sys.platform != "win32":
       return
-    initialized = False
+
     try:
-      import ctypes
-      # gevent 작업 스레드에서도 Windows Runtime을 초기화한다.
-      runtime = ctypes.windll.combase
-      initialized = runtime.RoInitialize(1) >= 0
       from windows_toasts import Toast, WindowsToaster
+
       toast = Toast()
-      toast.text_fields = [f"{pc} · {name} 오류", f"{routine} · {message}"]
+      toast.text_fields = [
+        f"{pc} · {name} 오류",
+        f"{routine} · {message}"
+      ]
       WindowsToaster("Lin2M").show_toast(toast)
     except Exception:
       utils.logging.exception("Windows 알림 실패 pc=%s name=%s", pc, name)
-    finally:
-      if initialized:
-        runtime.RoUninitialize()
 
   def set_alerts(self, enabled):
     try:
