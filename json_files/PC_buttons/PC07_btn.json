@@ -7,41 +7,6 @@
             "yRange": 10,
             "charging": 1
         },
-        "격전의섬": {
-            "x": 1142,
-            "y": 510,
-            "xRange": 10,
-            "yRange": 10,
-            "charging": 2
-        },
-        "파괴된성채": {
-            "x": 1142,
-            "y": 510,
-            "xRange": 10,
-            "yRange": 10,
-            "charging": 1
-        },
-        "크루마탑": {
-            "x": 1141,
-            "y": 565,
-            "xRange": 10,
-            "yRange": 10,
-            "charging": 0
-        },
-        "상아탑": {
-            "x": 665,
-            "y": 675,
-            "xRange": 10,
-            "yRange": 10,
-            "charging": 2
-        },
-        "안타라스": {
-            "x": 1141,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
         "이벤트던전": {
             "x": 1045,
             "y": 510,
@@ -49,53 +14,131 @@
             "yRange": 10,
             "charging": 0
         },
+        "격전의섬": {
+            "x": 1142,
+            "y": 510,
+            "xRange": 10,
+            "yRange": 10,
+            "charging": 2,
+            "subgroup": "던전"
+        },
+        "파괴된성채": {
+            "x": 1142,
+            "y": 510,
+            "xRange": 10,
+            "yRange": 10,
+            "charging": 1,
+            "subgroup": "던전"
+        },
+        "크루마탑": {
+            "x": 1141,
+            "y": 565,
+            "xRange": 10,
+            "yRange": 10,
+            "charging": 0,
+            "subgroup": "던전"
+        },
+        "상아탑": {
+            "x": 665,
+            "y": 675,
+            "xRange": 10,
+            "yRange": 10,
+            "charging": 2,
+            "subgroup": "던전"
+        },
+        "안타라스": {
+            "x": 1141,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "던전"
+        },
         "봉인사원": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
-            "charging": 0
+            "charging": 0,
+            "subgroup": "파티던전"
         },
         "카이트해적": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
-            "charging": 0
+            "charging": 0,
+            "subgroup": "파티던전"
         },
         "네뷸라이트": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
-            "charging": 0
+            "charging": 0,
+            "subgroup": "파티던전"
         },
         "회색제단": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
-            "charging": 0
+            "charging": 0,
+            "subgroup": "파티던전"
         },
         "최후정원": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
-            "charging": 0
+            "charging": 0,
+            "subgroup": "파티던전"
         },
         "케트라": {
             "x": 1145,
             "y": 378,
             "xRange": 10,
             "yRange": 10,
-            "charging": 0
+            "charging": 0,
+            "subgroup": "파티던전"
         },
-        "여명의사원": {
-            "x": 1145,
-            "y": 510,
-            "xRange": 10,
-            "yRange": 10,
+        "여왕개미": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "레이드"
+        },
+        "크루마": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "레이드"
+        },
+        "수스켑터": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "레이드"
+        },
+        "드래곤": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "레이드"
+        },
+        "오만1층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
             "charging": 0
         },
         "운디네사원": {
@@ -105,39 +148,11 @@
             "yRange": 10,
             "charging": 0
         },
-        "오만1층": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
-        "여왕개미": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
-        "크루마": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
-        "수스켑터": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
-        "드래곤": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
+        "여명의사원": {
+            "x": 1145,
+            "y": 510,
+            "xRange": 10,
+            "yRange": 10,
             "charging": 0
         }
     },
@@ -347,20 +362,6 @@
             "yRange": 40,
             "charging": 0
         },
-        "고급분해ON": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
-        "고급분해OFF": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
         "물": {
             "x": 15,
             "y": 25,
@@ -373,6 +374,20 @@
             "y": 25,
             "xRange": 40,
             "yRange": 40,
+            "charging": 0
+        },
+        "고급분해ON": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "고급분해OFF": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
             "charging": 0
         },
         "다이아": {
@@ -390,20 +405,6 @@
             "charging": 0
         },
         "파티해제": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
-        "힐ON": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
-        "힐OFF": {
             "x": 0,
             "y": 0,
             "xRange": 0,
@@ -432,6 +433,20 @@
             "charging": 0
         },
         "CODE": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "힐ON": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "힐OFF": {
             "x": 0,
             "y": 0,
             "xRange": 0,
@@ -467,6 +482,13 @@
             "charging": 0
         },
         "초기화": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "로그삭제": {
             "x": 0,
             "y": 0,
             "xRange": 0,
