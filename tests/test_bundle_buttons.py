@@ -66,6 +66,43 @@ class BundleTest(unittest.TestCase):
     if callback:
       callback()
 
+  def test_legacy_morning_migration_and_scheduled_dispatch(self):
+    old = {"x": 33, "y": 10, "xRange": 30, "yRange": 30, "charging": 4}
+    daily = dict(old, charging=7)
+    first = {
+      **self.data,
+      "루틴": {"모닝": old, **self.data["루틴"]},
+      "묶음": {**self.data["묶음"], "아침 정리": {"commands": ["모닝", "우편"]}},
+    }
+    second = {
+      **self.data,
+      "루틴": {"모닝": old, "데일리": daily, **self.data["루틴"]},
+      "묶음": {"아침 정리": {"commands": ["데일리", "모닝", "우편"]}},
+    }
+    for pc, data in (("PC01", first), ("PC02", second)):
+      path = self.path / f"{pc}_btn.json"
+      utils.write_json(path, data)
+      tab = self.tabs[pc]
+      tab.load_buttons()
+      normalized = tab.buttonsFromJson
+      self.assertEqual(utils.load_json(path), data)
+      self.assertEqual(utils.normalize_button_data(normalized), normalized)
+      self.assertNotIn("모닝", tab.button_widgets)
+      self.assertIn("모닝", tab.bundle_widgets)
+      self.assertEqual(normalized["묶음"]["모닝"]["commands"], ["데일리", "혈맹", "상점"])
+      self.assertEqual([n in tab.result_columns for n in ("데일리", "혈맹", "상점")], [True, True, True])
+      self.assertEqual(normalized["루틴"]["데일리"]["charging"], 4 if pc == "PC01" else 7)
+    for pc in ("PC01", "PC02"):
+      self.assertEqual(self.tabs[pc].buttonsFromJson["묶음"]["아침 정리"]["commands"],
+                       ["데일리", "혈맹", "상점", "우편"])
+    self.ws.set_time()
+    job, = [job for job in self.ws.scheduler.get_jobs("routine") if job.at_time.hour == 9]
+    job.run()
+    self.assertEqual([(pc, name, data[4]) for pc, name, _, data in self.sent], [
+      ("sid1", "데일리", 4), ("sid1", "혈맹", 4), ("sid1", "상점", 4),
+      ("sid2", "데일리", 7), ("sid2", "혈맹", 4), ("sid2", "상점", 4),
+    ])
+
   def test_click_sends_in_order_and_keeps_history_separate(self):
     button = self.tab.bundle_widgets["일괄 정리"]
     self.assertTrue(button.isEnabled())

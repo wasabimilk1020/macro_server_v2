@@ -163,7 +163,13 @@ class ActivityPanel(QWidget):
       name for category, group in tab.buttonsFromJson.items()
       if category != BUNDLE_GROUP for name in group
     }
-    buttons = [name for name in ROUTINE_NAMES if name in configured]
+    bundles = tab.buttonsFromJson.get(BUNDLE_GROUP, {})
+    buttons = []
+    for name in ROUTINE_NAMES:
+      commands = bundles[name]["commands"] if name in bundles else (name,)
+      for command in commands:
+        if command in configured and command not in buttons:
+          buttons.append(command)
     latest = {}
     for record in self.records:
       if record[3] == STATUS_BUTTON:

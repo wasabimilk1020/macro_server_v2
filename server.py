@@ -131,12 +131,14 @@ class WebSocketServer:
 
   def set_time(self):
     available = {name for buttons in self.buttons_by_pc.values() for name in buttons}
+    available.update(name for bundles in self.bundles_by_pc.values() for name in bundles)
     self.scheduler.set_time(available)
 
   def run_scheduled(self, button, source, pc_id=None):
     targets = (pc_id,) if pc_id is not None else self.buttons_by_pc
     for pc in targets:
-      if button == "status_check_button" or button in self.buttons_by_pc[pc]:
+      if (button == "status_check_button" or button in self.buttons_by_pc[pc]
+          or button in self.bundles_by_pc.get(pc, {})):
         self.send_command(pc, button, source)
 
   def _emit_to_client(self, computer_id, event, data, source, btn_name=None, callback=None):

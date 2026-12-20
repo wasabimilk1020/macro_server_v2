@@ -13,6 +13,7 @@ COMMAND_GROUPS = ("던전", "루틴", "세팅")
 BUNDLE_GROUP = "묶음"
 NON_QUEUE_COMMANDS = {"재시작", "게임실행", "CODE", "로그삭제"}
 RESERVED_BUNDLE_NAMES = NON_QUEUE_COMMANDS | {"ON", "OFF", "Set Account", "reset"}
+MORNING_COMMANDS = ("데일리", "혈맹", "상점")
 
 
 def normalize_button_data(data):
@@ -59,6 +60,29 @@ def normalize_button_data(data):
       off_group = off_config.get("subgroup", "")
       if on_group and off_group and on_group != off_group:
         raise ValueError(f"{name[:-2]}: ON/OFF의 하위 그룹이 서로 다릅니다.")
+  # 기존 PC별 모닝 설정을 읽을 때만 분리한다. 원본 JSON은 저장 전까지 변경하지 않는다.
+  routines = result.get("루틴", {})
+  if "모닝" in routines:
+    migrated = {}
+    for name, config in routines.items():
+      if name != "모닝":
+        migrated[name] = config
+        continue
+      for member in MORNING_COMMANDS:
+        if member not in seen_names:
+          migrated[member] = config.copy()
+    result["루틴"] = migrated
+    bundles = result.setdefault(BUNDLE_GROUP, {})
+    for config in bundles.values():
+      members = config.get("commands")
+      if (isinstance(members, list) and "모닝" in members
+          and all(isinstance(member, str) for member in members)):
+        config["commands"] = list(dict.fromkeys(
+          item for member in members
+          for item in (MORNING_COMMANDS if member == "모닝" else (member,))
+        ))
+    bundles["모닝"] = {"commands": list(MORNING_COMMANDS)}
+
   commands = {
     name: config
     for group in COMMAND_GROUPS
