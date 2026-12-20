@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import (
 )
 
 from shared import ROUTINES
+from utils import BUNDLE_GROUP
 from storage import RESULT_LABELS, STATUS_BUTTON
 
 
@@ -154,7 +155,10 @@ class ActivityPanel(QWidget):
 
   def update_tree(self):
     tab = self.tab
-    configured = {name for group in tab.buttonsFromJson.values() for name in group}
+    configured = {
+      name for category, group in tab.buttonsFromJson.items()
+      if category != BUNDLE_GROUP for name in group
+    }
     buttons = [name for name in ROUTINE_NAMES if name in configured]
     latest = {}
     for record in self.records:

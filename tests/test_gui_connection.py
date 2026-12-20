@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import gevent
 from gevent import socket
 from PyQt5.QtCore import QEvent, Qt
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtWidgets import QApplication, QTableWidgetItem
 
 import utils
 from gui_client import GuiClient
@@ -186,6 +186,39 @@ class GuiConnectionTest(unittest.TestCase):
     client.delete_history()
     self.wait(lambda: not win.execution_history.day_records)
     self.assertFalse(self.ws.history.records(date.today()))
+
+  def test_bundle_config_and_running_state_over_gui_connection(self):
+    win, client = self.connect_gui()
+    tab = win.tab.tab_contents["PC01"]
+    editor = tab.json_editor
+    editor.add_row("PC01", "루틴")
+    routines = editor.tables[("PC01", "루틴")]
+    routines.setItem(1, 0, QTableWidgetItem("스킬북분해"))
+    editor.add_row("PC01", "묶음")
+    bundles = editor.tables[("PC01", "묶음")]
+    bundles.setItem(0, 0, QTableWidgetItem("정리"))
+    bundles.setItem(0, 1, QTableWidgetItem("우편, 스킬북분해"))
+    editor.save_json()
+    self.wait(lambda: "정리" in self.ws.bundles_by_pc["PC01"])
+    sent = []
+    def enqueue(event, data, to, callback):
+      sent.append(next(name for name in data if name != "character_list"))
+      callback()
+    self.emit.side_effect = enqueue
+    tab.bundle_widgets["정리"].click()
+    self.wait(lambda: len(tab.animations) == 2)
+    self.assertEqual(sent, ["우편", "스킬북분해"])
+    self.assertFalse(tab.bundle_widgets["정리"].isEnabled())
+
+    client.close()
+    self.wait(lambda: self.gui.peer is None)
+    other, _ = self.connect_gui()
+    new_tab = other.tab.tab_contents["PC01"]
+    self.assertEqual(new_tab.bundle_widgets["정리"].text(), "정리 (2)")
+    self.ws.task_finished("sid", "우편")
+    self.ws.task_finished("sid", "스킬북분해")
+    self.wait(lambda: new_tab.bundle_widgets["정리"].isEnabled())
+    self.assertEqual(sent, ["우편", "스킬북분해"])
 
   def test_reconnect_does_not_replay_offline_commands_or_stale_state(self):
     win, client = self.connect_gui()

@@ -51,28 +51,39 @@ class JsonEditor(QWidget):
 
   def create_table(self, tab_name, tab_data):
     """JSON 데이터를 기반으로 탭 생성."""
-    for category, items in tab_data.items():
+    for category, items in {**tab_data, utils.BUNDLE_GROUP: tab_data.get(utils.BUNDLE_GROUP, {})}.items():
       group_box = QGroupBox(category)
       group_layout = QVBoxLayout()
 
-      table = QTableWidget(len(items), 7)
-      table.setHorizontalHeaderLabels(["Name", "X", "Y", "X 범위", "Y 범위", "충전석", "하위 그룹"])
-      table.horizontalHeaderItem(6).setToolTip(
-        "같은 이름의 하위 그룹은 드롭다운으로 묶입니다.\n"
-        "비워 두면 일반 버튼으로 표시됩니다."
-      )
-      self.populate_table(table, items)
-      self.tables[(tab_name, category)] = table
+      if category == utils.BUNDLE_GROUP:
+        table = QTableWidget(len(items), 2)
+        table.setHorizontalHeaderLabels(["묶음 이름", "실행 순서 (쉼표 구분)"])
+        table.setColumnWidth(0, 100)
+        table.horizontalHeader().setStretchLastSection(True)
+        table.horizontalHeaderItem(1).setToolTip("예: 우편, 스킬북분해, 아이템분해")
+        for row, (name, config) in enumerate(items.items()):
+          table.setItem(row, 0, QTableWidgetItem(name))
+          table.setItem(row, 1, QTableWidgetItem(", ".join(config["commands"])))
+      else:
+        table = QTableWidget(len(items), 7)
+        table.setHorizontalHeaderLabels(["Name", "X", "Y", "X 범위", "Y 범위", "충전석", "하위 그룹"])
+        table.horizontalHeaderItem(6).setToolTip(
+          "같은 이름의 하위 그룹은 드롭다운으로 묶입니다.\n"
+          "비워 두면 일반 버튼으로 표시됩니다."
+        )
+        self.populate_table(table, items)
 
-      # 열 크기 조정
-      table.setColumnWidth(0, 70)  # Name
-      table.setColumnWidth(1, 30)   # X
-      table.setColumnWidth(2, 30)   # Y
-      table.setColumnWidth(3, 45)   # X Range
-      table.setColumnWidth(4, 45)   # Y Range
-      table.setColumnWidth(5, 40)   # Delay
-      table.setColumnWidth(6, 80)   # 하위 그룹
-      table.horizontalHeader().moveSection(6, 1)
+        # 열 크기 조정
+        table.setColumnWidth(0, 70)  # Name
+        table.setColumnWidth(1, 30)   # X
+        table.setColumnWidth(2, 30)   # Y
+        table.setColumnWidth(3, 45)   # X Range
+        table.setColumnWidth(4, 45)   # Y Range
+        table.setColumnWidth(5, 40)   # Delay
+        table.setColumnWidth(6, 80)   # 하위 그룹
+        table.horizontalHeader().moveSection(6, 1)
+
+      self.tables[(tab_name, category)] = table
 
       group_layout.addWidget(table)
 
@@ -179,6 +190,8 @@ class JsonEditor(QWidget):
       for (name, category), table in self.tables.items():
         if name != self.tab_name:
           continue
+        if category == utils.BUNDLE_GROUP and not table.rowCount():
+          continue
         data_to_save[category] = {}
         for row in range(table.rowCount()):
           button_name = table.item(row, 0).text() if table.item(row, 0) else ""
@@ -187,6 +200,12 @@ class JsonEditor(QWidget):
           if button_name in seen_names or button_name == "status_check_button":
             raise ValueError(f"중복 또는 예약된 버튼 이름: {button_name}")
           seen_names.add(button_name)
+          if category == utils.BUNDLE_GROUP:
+            commands = table.item(row, 1).text() if table.item(row, 1) else ""
+            data_to_save[category][button_name] = {
+              "commands": [command.strip() for command in commands.split(",")]
+            }
+            continue
           data_to_save[category][button_name] = {
             "x": int(table.item(row, 1).text()) if table.item(row, 1) else 0,
             "y": int(table.item(row, 2).text()) if table.item(row, 2) else 0,

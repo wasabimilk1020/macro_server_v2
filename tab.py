@@ -151,6 +151,7 @@ class TabContents(QWidget):
     self.buttonsFromJson={} # JSON 버튼 설정 데이터
     self.button_widgets={}  # 버튼 이름 -> QPushButton 객체
     self.button_group_widgets={}  # 버튼 이름 -> 하위 그룹 버튼
+    self.bundle_widgets = {}
     self.animations = {}  #애니메이션 객체를 위한 딕트
     
     self.run_btn = QPushButton("OFF")
@@ -195,6 +196,9 @@ class TabContents(QWidget):
     self.dungeon_grid_layout = QGridLayout()
     self.routine_grid_layout = QGridLayout()
     self.setting_grid_layout = QGridLayout()
+    self.bundle_grid_layout = QGridLayout()
+    self.bundle_group_box = QGroupBox("묶음")
+    self.bundle_group_box.setLayout(self.bundle_grid_layout)
     self.dungeon_group_btn_layout=QGroupBox("던전")
     self.dungeon_group_btn_layout.setLayout(self.dungeon_grid_layout)
     self.routine_group_btn_layout=QGroupBox("루틴")
@@ -210,6 +214,7 @@ class TabContents(QWidget):
     self.tabContents_layout.addWidget(self.dungeon_group_btn_layout)
     self.tabContents_layout.addWidget(self.routine_group_btn_layout)
     self.tabContents_layout.addWidget(self.setting_group_btn_layout)
+    self.tabContents_layout.addWidget(self.bundle_group_box)
 
     self.image_main_layout=QHBoxLayout()  #이미지 레이아웃
     self.tabContents_layout.addLayout(self.image_main_layout)
@@ -302,12 +307,46 @@ class TabContents(QWidget):
     self.create_button(self.dungeon_grid_layout, button_data.get("던전", {}))
     self.create_button(self.routine_grid_layout, button_data.get("루틴", {}))
     self.create_button(self.setting_grid_layout, button_data.get("세팅", {}))
+    self.create_bundle_buttons(button_data.get(utils.BUNDLE_GROUP, {}))
 
     # 위에서 저장해 두었던 running_buttons의 버튼이름으로 애니메이션 다시 시작.
     for name in running_buttons:
       if name in self.button_widgets:
         self.start_animation(name)
- 
+    self.update_bundle_status()
+
+  def create_bundle_buttons(self, bundles):
+    layout = self.bundle_grid_layout
+    layout.setSpacing(3)
+    layout.setContentsMargins(4, 1, 4, 2)
+    while layout.count():
+      layout.takeAt(0).widget().deleteLater()
+    self.bundle_widgets.clear()
+    for i, name in enumerate(bundles):
+      button = QPushButton(name)
+      button.setMinimumWidth(80)
+      button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+      button.setProperty("command_name", name)
+      button.setContextMenuPolicy(Qt.CustomContextMenu)
+      button.customContextMenuRequested.connect(self.show_context_menu)
+      button.clicked.connect(lambda checked=False, n=name: self.send_command_to_client(n))
+      self.bundle_widgets[name] = button
+      layout.addWidget(button, i // 8, i % 8)
+    self.bundle_group_box.setVisible(bool(bundles))
+
+  def update_bundle_status(self):
+    bundles = self.buttonsFromJson.get(utils.BUNDLE_GROUP, {})
+    for name, button in self.bundle_widgets.items():
+      commands = bundles[name]["commands"]
+      running = [command for command in commands if command in self.animations]
+      button.setEnabled(not running)
+      button.setText(f"{name} ({len(running)})" if running else name)
+      button.setStyleSheet("background-color: #c9ace6; color: black;" if running else "")
+      tooltip = " → ".join(commands)
+      if running:
+        tooltip += "\n실행 중: " + ", ".join(running)
+      button.setToolTip(tooltip)
+
   def create_button(self, grid_layout, button_configs):
     grid_layout.setSpacing(3)
     grid_layout.setContentsMargins(4, 1, 4, 2)
@@ -445,7 +484,7 @@ class TabContents(QWidget):
     return widget
   
   def send_command_to_client(self, btn_name, source="button"):
-    widget = self.get_button_widget(btn_name)
+    widget = self.bundle_widgets.get(btn_name) or self.get_button_widget(btn_name)
     if widget is None:
       utils.logging.warning("%s: 없는 버튼 %s", self.tab_name, btn_name)
       return
@@ -507,6 +546,7 @@ class TabContents(QWidget):
    
     self.animations[button_name] = animation # 애니메이션 저장
     self.update_subgroup_status(button_name)
+    self.update_bundle_status()
 
   def update_subgroup_status(self, button_name):
     group_btn = self.button_group_widgets.get(button_name)
@@ -538,6 +578,7 @@ class TabContents(QWidget):
       button.setStyleSheet("background-color: none;")
       button.setEnabled(True)
     self.update_subgroup_status(btn_name)
+    self.update_bundle_status()
 
   def stop_all_animations(self):
     for btn_name in list(self.animations):
@@ -601,13 +642,17 @@ class TabContents(QWidget):
     # 선택된 항목 확인
     if action == action1:
       for computer_id in self.tab_contents.keys():
-        if button_name == "OFF":
+        if button_name in self.bundle_widgets:
+          target = self.tab_contents[computer_id]
+          if button_name in target.bundle_widgets:
+            target.send_command_to_client(button_name, "all_pcs")
+        elif button_name == "OFF":
           self.tab_contents[computer_id].checkStatusRun(True)
         elif button_name =="ON":
           self.tab_contents[computer_id].checkStatusRun(False)
         elif button_name == "Set Account":
           self.tab_contents[computer_id].set_account_fct()
-        else:
+        elif button_name not in self.tab_contents[computer_id].bundle_widgets:
           self.tab_contents[computer_id].send_command_to_client(button_name, "all_pcs")
 
 class Tab(QWidget): 

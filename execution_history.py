@@ -1,5 +1,7 @@
 from datetime import date
 
+import utils
+
 from PyQt5.QtCore import QDate, QTimer, Qt, pyqtSignal
 from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import (
@@ -194,7 +196,9 @@ class ExecutionHistory(QWidget):
     configured = {}
     for pc in self.pc_ids:
       names = set()
-      for group in self.tab_contents[pc].buttonsFromJson.values():
+      for category, group in self.tab_contents[pc].buttonsFromJson.items():
+        if category == utils.BUNDLE_GROUP:
+          continue
         for name in group:
           if name != STATUS_BUTTON and name not in EXCLUDED_BUTTONS:
             names.add(name)

@@ -9,6 +9,12 @@ def write_json(json_file, data):
   with open(json_file, "w", encoding="utf-8") as f:
     json.dump(data, f, indent=4, ensure_ascii=False)
 
+COMMAND_GROUPS = ("던전", "루틴", "세팅")
+BUNDLE_GROUP = "묶음"
+NON_QUEUE_COMMANDS = {"재시작", "게임실행", "CODE", "로그삭제"}
+RESERVED_BUNDLE_NAMES = NON_QUEUE_COMMANDS | {"ON", "OFF", "Set Account", "reset"}
+
+
 def normalize_button_data(data):
   """버튼 설정을 그룹 -> 버튼 이름 -> 설정 딕셔너리 형태로 변환."""
   if not isinstance(data, dict):
@@ -44,7 +50,7 @@ def normalize_button_data(data):
         result[group][name]["subgroup"] = config["subgroup"].strip()
 
     for name, config in result[group].items():
-      if not name.endswith("ON"):
+      if group == BUNDLE_GROUP or not name.endswith("ON"):
         continue
       off_config = result[group].get(name[:-2] + "OFF")
       if off_config is None:
@@ -53,6 +59,29 @@ def normalize_button_data(data):
       off_group = off_config.get("subgroup", "")
       if on_group and off_group and on_group != off_group:
         raise ValueError(f"{name[:-2]}: ON/OFF의 하위 그룹이 서로 다릅니다.")
+  commands = {
+    name: config
+    for group in COMMAND_GROUPS
+    for name, config in result.get(group, {}).items()
+  }
+  for name, config in result.get(BUNDLE_GROUP, {}).items():
+    if name in RESERVED_BUNDLE_NAMES:
+      raise ValueError(f"예약된 묶음 버튼 이름: {name}")
+    members = config.get("commands")
+    if not isinstance(members, list) or len(members) < 2:
+      raise ValueError(f"{name}: 묶음에는 버튼을 두 개 이상 지정해야 합니다.")
+    seen = set()
+    for member in members:
+      if not isinstance(member, str) or member not in commands or member in NON_QUEUE_COMMANDS:
+        raise ValueError(f"{name}: 묶음에서 실행할 수 없는 버튼: {member}")
+      if member in seen:
+        raise ValueError(f"{name}: 묶음에 중복된 버튼: {member}")
+      if (member.endswith("ON") and member[:-2] + "OFF" in seen) or (
+        member.endswith("OFF") and member[:-3] + "ON" in seen
+      ):
+        raise ValueError(f"{name}: 같은 버튼의 ON/OFF를 함께 지정할 수 없습니다.")
+      seen.add(member)
+    result[BUNDLE_GROUP][name] = {"commands": members.copy()}
   return result
 
 

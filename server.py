@@ -9,6 +9,7 @@ from urllib.parse import parse_qs
 
 import gevent
 from gevent import pywsgi
+from gevent.event import Event
 from socketio import Server, WSGIApp
 
 import utils
@@ -30,6 +31,7 @@ class WebSocketServer:
     self.characters_by_pc = {}  # 현재 연결에서 받은 캐릭터별 윈도우 핸들
     self.cleanup_done = False
     self.buttons_by_pc = {}
+    self.bundles_by_pc = {}
     self.selected_by_pc = {}
     self.running = {pc: set() for pc in buttons_by_pc}
     for pc_id, groups in buttons_by_pc.items():
@@ -63,8 +65,13 @@ class WebSocketServer:
   def set_buttons(self, pc_id, groups):
     self.buttons_by_pc[pc_id] = {
       name: config.copy()
-      for group in ("던전", "루틴", "세팅")
+      for group in utils.COMMAND_GROUPS
       for name, config in groups.get(group, {}).items()
+    }
+
+    self.bundles_by_pc[pc_id] = {
+      name: tuple(config["commands"])
+      for name, config in groups.get(utils.BUNDLE_GROUP, {}).items()
     }
 
   def set_selection(self, pc_id, names):
@@ -132,7 +139,7 @@ class WebSocketServer:
       if button == "status_check_button" or button in self.buttons_by_pc[pc]:
         self.send_command(pc, button, source)
 
-  def _emit_to_client(self, computer_id, event, data, source, btn_name=None):
+  def _emit_to_client(self, computer_id, event, data, source, btn_name=None, callback=None):
     sid = self.pcList.get(computer_id)
     info = (computer_id, source, event, btn_name or "-")
     if self.cleanup_done or not sid:
@@ -143,7 +150,10 @@ class WebSocketServer:
       return False
 
     try:
-      self.sio.emit(event, data, to=sid)
+      if callback is None:
+        self.sio.emit(event, data, to=sid)
+      else:
+        self.sio.emit(event, data, to=sid, callback=callback)
     except Exception:
       utils.logging.exception("전송 실패 pc=%s source=%s event=%s button=%s", *info)
       return False
@@ -155,6 +165,22 @@ class WebSocketServer:
     return self._emit_to_client(computer_id, "reqAccount", "어카운트 정보 요청!", source)
 
   def send_command(self, computer_id, btn_name, source="button"):
+    bundle = self.bundles_by_pc.get(computer_id, {}).get(btn_name)
+    if bundle is not None:
+      if self.running.get(computer_id, set()).intersection(bundle):
+        utils.logging.info("묶음 전송 생략 pc=%s button=%s reason=RUNNING", computer_id, btn_name)
+        return False
+      sid = self.pcList.get(computer_id)
+      for command in bundle:
+        if self.pcList.get(computer_id) != sid or not self._send_single_command(
+          computer_id, command, source, confirm_queued=True
+        ):
+          utils.logging.warning("묶음 전송 중단 pc=%s bundle=%s button=%s", computer_id, btn_name, command)
+          return False
+      return True
+    return self._send_single_command(computer_id, btn_name, source)
+
+  def _send_single_command(self, computer_id, btn_name, source, confirm_queued=False):
     if btn_name == "재시작":
       event, data = "reboot_computer", {"days": "WED", "time": "07:00"}
     elif btn_name == "게임실행":
@@ -191,10 +217,16 @@ class WebSocketServer:
         "character_list": {name: characters[name] for name in selected_names}
       }
 
-    sent = self._emit_to_client(computer_id, event, data, source, btn_name)
+    # Socket.IO의 ACK는 이벤트 핸들러가 큐 등록을 끝냈다는 의미이며 루틴 결과를 기다리지 않는다.
+    acknowledged = Event() if confirm_queued else None
+    callback = (lambda *_: acknowledged.set()) if acknowledged is not None else None
+    sent = self._emit_to_client(computer_id, event, data, source, btn_name, callback)
     if sent and event == "button_schedule":
       self.running[computer_id].add(btn_name)
       self.notify("command_sent", btn_name, computer_id)
+    if sent and acknowledged is not None and not acknowledged.wait(timeout=3):
+      utils.logging.warning("큐 등록 응답 시간 초과 pc=%s button=%s", computer_id, btn_name)
+      return False
     return sent
 
   def connect(self, sid, environ):
