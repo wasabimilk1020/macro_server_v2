@@ -187,14 +187,43 @@ class ServerCoreTest(unittest.TestCase):
   def test_recovery_does_not_clear_unrelated_error(self):
     ws = self.ws
     ws.set_alerts(False)
-    for button in ("우편", "status_check_button"):
-      ws.execution_result("sid1", dict(button_name=button, character_name="A",
-                                        result="SLEEP_FAILED", message="사냥 멈춰있음"))
+    ws.connect("sid2", {"QUERY_STRING": "computer_id=PC02"})
+    ws.revAccount("sid2", {"A": 21})
+    for sid, name, button, message in (
+      ("sid1", "A", "우편", "사냥 멈춰있음"),
+      ("sid1", "A", "status_check_button", "사냥 멈춰있음"),
+      ("sid1", "A", "아이템분해", "절전 실패"),
+      ("sid1", "B", "우편", "사냥 멈춰있음"),
+      ("sid2", "A", "우편", "사냥 멈춰있음"),
+    ):
+      ws.execution_result(sid, dict(button_name=button, character_name=name,
+                                    result="SLEEP_FAILED", message=message))
+    records = ws.history.records(date.today())
+    errors = ws.history.open_errors()
+    ws.on_event = Mock()
+    ws.logEvent("sid1", ["일반 상태", "A", 1])
+    self.assertEqual(ws.history.open_errors(), errors)
+
     ws.logEvent("sid1", ["복구", "A", 2])
-    self.assertEqual([r[3] for r in ws.history.open_errors()], ["우편"])
-    ws.reset_errors("PC01")
-    self.assertFalse(ws.history.open_errors())
-    self.assertEqual(len(ws.history.records(date.today())), 2)
+    remaining = ws.history.open_errors()
+    self.assertEqual({r[1:4] for r in remaining}, {
+      ("PC01", "A", "아이템분해"), ("PC01", "B", "우편"), ("PC02", "A", "우편")
+    })
+    ws.on_event.assert_any_call("errors", remaining)
+    self.assertEqual(ws.history.records(date.today()), records)
+
+  def test_recovery_rearms_alert_when_no_errors_remain(self):
+    ws = self.ws
+    data = dict(button_name="우편", character_name="A",
+                result="SLEEP_FAILED", message="사냥 멈춰있음")
+    with patch("server.gevent.get_hub") as hub:
+      spawn = hub.return_value.threadpool.spawn
+      ws.execution_result("sid1", data)
+      self.assertEqual(spawn.call_count, 1)
+      ws.logEvent("sid1", ["복구", "A", 2])
+      self.assertFalse(ws.history.open_errors())
+      ws.execution_result("sid1", data)
+      self.assertEqual(spawn.call_count, 2)
 
   def test_status_errors_only(self):
     for result in ("SUCCESS", "SKIPPED", "INVALID_WINDOW", "ROUTINE_FAILED", "EXCEPTION"):

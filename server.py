@@ -293,12 +293,12 @@ class WebSocketServer:
       return
 
     if status_msg == 2:
-      # 사냥 복구 신호는 다른 루틴의 실패를 완료 처리하지 않는다.
+      # 루틴에 관계없이 해당 캐릭터의 사냥 중단 오류만 해제한다.
       try:
         self.history.execute("""
-          DELETE FROM open_errors WHERE pc=? AND name=? AND routine=?
+          DELETE FROM open_errors WHERE pc=? AND name=?
           AND failure_id IN (SELECT id FROM execution_history WHERE message='사냥 멈춰있음')
-        """, (computer_id, str(character_name), STATUS_BUTTON))
+        """, (computer_id, str(character_name)))
         self.publish_errors()
       except sqlite3.Error:
         utils.logging.exception("사냥 복구 상태 저장 실패")
