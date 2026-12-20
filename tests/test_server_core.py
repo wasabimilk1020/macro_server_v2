@@ -114,18 +114,75 @@ class ServerCoreTest(unittest.TestCase):
   def test_manual_and_stale_request(self):
     ws = self.ws
     ws.set_alerts(False)
-    data = dict(button_name="우편", character_name="A", result="ROUTINE_FAILED")
+    ws.on_event = Mock()
+    data = dict(button_name="우편", character_name="A", result="ROUTINE_FAILED", message="창 없음")
     ws.execution_result("sid1", data)
     first, = ws.history.open_errors()
     ws.execution_result("sid1", data)
-    ws.resolve_error("PC01", first[0], first[6], True)
     current, = ws.history.open_errors()
     self.assertNotEqual(current[0], first[0])
-    for _ in range(2):
-      ws.resolve_error("PC01", current[0], current[6], True)
+
+    # 이전 실패의 표시 해제는 새 오류를 해제하지 않는다.
+    self.assertFalse(ws.history.resolve("PC01", first[0], first[6], False))
+    ws.resolve_error("PC01", first[0], first[6], True)
+    self.assertEqual(ws.history.open_errors(), [current])
+    rows = ws.history.records(date.today())
+    self.assertEqual([r[4] for r in rows], ["ROUTINE_FAILED", "MANUAL"])
+    self.assertEqual(rows[1][0], first[0])
+    self.assertEqual(rows[1][6], first[6])
+    self.assertIn("창 없음", rows[1][5])
+
+    ws.resolve_error("PC01", current[0], current[6], True)
     self.assertFalse(ws.history.open_errors())
-    self.assertEqual([r[4] for r in ws.history.records(date.today())],
-                     ["MANUAL", "ROUTINE_FAILED", "ROUTINE_FAILED"])
+    rows = ws.history.records(date.today())
+    self.assertEqual([r[4] for r in rows], ["MANUAL", "MANUAL"])
+    ws.on_event.reset_mock()
+    ws.resolve_error("PC01", current[0], current[6], True)
+    self.assertIn("request_failed", [c.args[0] for c in ws.on_event.call_args_list])
+    self.assertEqual(ws.history.records(date.today()), rows)
+
+  def test_manual_after_reset_and_alert_rearm(self):
+    ws = self.ws
+    data = dict(button_name="우편", character_name="A", result="ROUTINE_FAILED")
+    with patch("server.gevent.get_hub") as hub:
+      spawn = hub.return_value.threadpool.spawn
+      ws.execution_result("sid1", data)
+      first, = ws.history.open_errors()
+      self.assertEqual(spawn.call_count, 1)
+      ws.reset_errors("PC01")
+      self.assertFalse(ws.history.open_errors())
+      self.assertEqual(ws.history.records(date.today()), [first])
+      ws.resolve_error("PC01", first[0], first[6], True)
+      self.assertEqual(ws.history.records(date.today())[0][4], "MANUAL")
+      self.assertFalse(ws.history.open_errors())
+      self.assertEqual(spawn.call_count, 1)
+      ws.execution_result("sid1", data)
+      self.assertEqual(spawn.call_count, 2)
+      self.assertEqual(len(ws.history.open_errors()), 1)
+
+  def test_manual_historical_record_and_invalid_targets(self):
+    store = self.ws.history
+    day = date.today() - timedelta(days=1)
+    stamp = f"{day} 12:00:00"
+    for result in ("SUCCESS", "SKIPPED", "WAKE_FAILED"):
+      store.add("PC01", "A", "우편", result, "기존 메시지", stamp)
+    records = store.records(day)
+    failure, skipped, success = records
+    for r in (skipped, success):
+      self.assertFalse(store.resolve("PC01", r[0], r[6], True))
+    self.assertFalse(store.resolve("PC02", failure[0], stamp, True))
+    self.assertFalse(store.resolve("PC01", failure[0], stamp + "0", True))
+    self.assertFalse(store.resolve("PC01", failure[0], stamp, False))
+    self.assertTrue(store.resolve("PC01", failure[0], stamp, True))
+    changed, *unchanged = store.records(day)
+    self.assertEqual(changed[:4], failure[:4])
+    self.assertEqual(changed[4], "MANUAL")
+    self.assertIn("절전 해제/사망 체크 실패", changed[5])
+    self.assertIn("기존 메시지", changed[5])
+    self.assertEqual(changed[6], stamp)
+    self.assertEqual(unchanged, records[1:])
+    self.assertFalse(store.records(date.today()))
+    self.assertFalse(store.open_errors())
 
   def test_recovery_does_not_clear_unrelated_error(self):
     ws = self.ws

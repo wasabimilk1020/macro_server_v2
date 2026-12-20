@@ -9,7 +9,7 @@ from PyQt5.QtWidgets import (
 
 from shared import ROUTINES
 from utils import BUNDLE_GROUP
-from storage import RESULT_LABELS, STATUS_BUTTON
+from storage import FAILURE_RESULTS, RESULT_LABELS, STATUS_BUTTON
 
 
 # 같은 명령으로 저장된 여러 시간대의 우편은 한 열에서 모든 시도를 조회한다.
@@ -108,27 +108,31 @@ class ActivityPanel(QWidget):
     if item is None or col < 3:
       return
     name = item.data(1, Qt.UserRole)
-    records = [r for r in self.tab.active_errors if r[2] == name]
     if col >= FIRST_RESULT:
-      records = [r for r in records if (r[0], r[6]) == item.data(col, Qt.UserRole)]
+      key = item.data(col, Qt.UserRole)
+      records = [r for r in self.records if r[2] == name and (r[0], r[6]) == key]
+    else:
+      records = [r for r in self.tab.active_errors if r[2] == name]
     self.error_menu(tree, pos, records)
 
   def detail_menu(self, pos):
     index = self.view.indexAt(pos)
     if index.isValid():
-      key = self.model.rows[index.row()]
-      self.error_menu(self.view, pos, [r for r in self.tab.active_errors if r[0] == key[0] and r[6] == key[6]])
+      self.error_menu(self.view, pos, [self.model.rows[index.row()]])
 
   def error_menu(self, widget, pos, records):
+    records = [r for r in records if r[4] in FAILURE_RESULTS]
     if not records:
       return
+    active = {(r[0], r[6]) for r in self.tab.active_errors}
     menu = QMenu(self)
     actions = {}
     for r in records:
       label = "Status Check" if r[3] == STATUS_BUTTON else r[3]
       target = menu.addMenu(label) if len(records) > 1 else menu
       actions[target.addAction(f"{label} 수동 완료 처리")] = (r, True)
-      actions[target.addAction(f"{label} 오류 표시만 해제")] = (r, False)
+      if (r[0], r[6]) in active:
+        actions[target.addAction(f"{label} 오류 표시만 해제")] = (r, False)
     choice = menu.exec_(widget.viewport().mapToGlobal(pos))
     if choice in actions:
       record, manual = actions[choice]

@@ -121,6 +121,49 @@ class ActivityTest(unittest.TestCase):
     self.assertEqual(list(spy), [["PC01", record[0], record[6], True]])
     self.assertEqual(self.tab.selected_names(), ["B"])
 
+  def test_manual_after_error_cleared_in_tree_and_detail(self):
+    record = self.record("A", "ROUTINE_FAILED", "14:00")
+    self.history.show_records(self.day, [record])
+    self.tab.show_errors([record])
+    self.tab.show_errors([])
+    spy = QSignalSpy(self.tab.resolve_requested)
+    tree = self.tab.tree_widget
+    rect = tree.visualItemRect(self.tab.rowId["A"])
+    pos = QPoint(tree.columnViewportPosition(FIRST_RESULT) + 5, rect.center().y())
+    self.assertEqual(self.tab.rowId["A"].text(FIRST_RESULT), "실패")
+
+    def choose_manual(menu, point):
+      self.assertEqual([a.text() for a in menu.actions()], ["우편 수동 완료 처리"])
+      return menu.actions()[0]
+
+    with patch("activity.QMenu.exec_", choose_manual):
+      self.panel.tree_menu(pos)
+      index = self.panel.model.index(0, 3)
+      self.panel.detail_menu(self.panel.view.visualRect(index).center())
+    expected = ["PC01", record[0], record[6], True]
+    self.assertEqual(list(spy), [expected, expected])
+
+  def test_history_context_only_for_failure_and_clear_only_if_open(self):
+    spy = QSignalSpy(self.tab.resolve_requested)
+    record = self.record("A", "ROUTINE_FAILED", "14:00")
+    self.history.show_records(self.day, [record])
+    self.tab.show_errors([record])
+
+    def choose_clear(menu, point):
+      self.assertEqual([a.text() for a in menu.actions()],
+                       ["우편 수동 완료 처리", "우편 오류 표시만 해제"])
+      return menu.actions()[1]
+
+    index = self.panel.model.index(0, 3)
+    with patch("activity.QMenu.exec_", choose_clear):
+      self.panel.detail_menu(self.panel.view.visualRect(index).center())
+    self.assertEqual(list(spy), [["PC01", record[0], record[6], False]])
+    for result in ("SUCCESS", "MANUAL", "SKIPPED"):
+      self.history.show_records(self.day, [self.record("A", result, "15:00")])
+      with patch("activity.QMenu.exec_") as menu:
+        self.panel.detail_menu(self.panel.view.visualRect(self.panel.model.index(0, 3)).center())
+        menu.assert_not_called()
+
   def test_wheel_and_bottom_height(self):
     bar = self.tabs.tab_container.tabBar()
     pos = bar.tabRect(0).center()

@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import gevent
 from gevent import socket
-from PyQt5.QtCore import QEvent, Qt
+from PyQt5.QtCore import QEvent, QPoint, Qt
 from PyQt5.QtWidgets import QApplication, QTableWidgetItem
 
 import utils
@@ -89,6 +89,32 @@ class GuiConnectionTest(unittest.TestCase):
     self.wait(lambda: not tab.active_errors and row.text(4) == "수동 완료")
     self.assertEqual(row.foreground(4).color().name(), "#2563bb")
     self.assertEqual(other.execution_history.table.item(0, 1).text(), "1/2")
+
+  def test_manual_from_tree_after_reset_over_gui_connection(self):
+    win, _ = self.connect_gui()
+    win.show()
+    tab = win.tab.tab_contents["PC01"]
+    row = tab.rowId["A"]
+    self.ws.set_alerts(False)
+    self.ws.execution_result("sid", dict(button_name="우편", character_name="A",
+                                         result="ROUTINE_FAILED", message="실패 메시지"))
+    self.wait(lambda: tab.active_errors and row.text(4) == "실패")
+    record, = self.ws.history.open_errors()
+    tab.reset_button.click()
+    self.wait(lambda: not tab.active_errors)
+    self.assertEqual(row.text(4), "실패")
+    tree = tab.tree_widget
+    pos = QPoint(tree.columnViewportPosition(4) + 5, tree.visualItemRect(row).center().y())
+    with patch("activity.QMenu.exec_", lambda menu, point: menu.actions()[0]):
+      tab.activity.tree_menu(pos)
+    self.wait(lambda: row.text(4) == "수동 완료")
+    changed, = self.ws.history.records(date.today())
+    self.assertEqual(changed[0], record[0])
+    self.assertEqual(changed[6], record[6])
+    self.assertEqual(changed[4], "MANUAL")
+    self.assertIn("실패 메시지", changed[5])
+    self.assertFalse(self.ws.history.open_errors())
+    self.assertEqual(row.foreground(4).color().name(), "#2563bb")
 
   def test_interval_button_and_reconnect(self):
     win, client = self.connect_gui()

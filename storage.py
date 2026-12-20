@@ -19,6 +19,7 @@ RESULT_LABELS = {
   'EXCEPTION': '실행 예외',
   'UNKNOWN': '결과 확인 불가'
 }
+FAILURE_RESULTS = frozenset(RESULT_LABELS) - {'SUCCESS', 'MANUAL', 'SKIPPED'}
 
 
 def retention_start(today):
@@ -105,18 +106,23 @@ class ExecutionStore:
     with closing(sqlite3.connect(self.db_path)) as db, db:
       db.execute("BEGIN IMMEDIATE")
       row = db.execute("""
-        SELECT e.name, e.routine FROM open_errors e JOIN execution_history h ON h.id=e.failure_id
-        WHERE e.pc=? AND e.failure_id=? AND h.executed_at=?
+        SELECT result, message FROM execution_history
+        WHERE pc_id=? AND id=? AND executed_at=?
       """, (pc, failure_id, stamp)).fetchone()
-      if not row:
+      if not row or row[0] not in FAILURE_RESULTS:
         return False
       if manual:
+        result, message = row
+        original = f"기존 결과: {RESULT_LABELS[result]}"
+        if message:
+          original += f" · {message}"
         db.execute("""
-          INSERT INTO execution_history (pc_id, character_name, button_name, result, message, executed_at)
-          VALUES (?, ?, ?, 'MANUAL', ?, ?)
-        """, (pc, *row, f"실패 #{failure_id} 직접 처리", datetime.now().isoformat(" ", "microseconds")))
-      db.execute("DELETE FROM open_errors WHERE failure_id=?", (failure_id,))
-      return True
+          UPDATE execution_history SET result='MANUAL', message=?
+          WHERE id=?
+        """, (original, failure_id))
+      deleted = db.execute("DELETE FROM open_errors WHERE pc=? AND failure_id=?",
+                           (pc, failure_id)).rowcount
+      return manual or bool(deleted)
 
   def record_result(self, pc_id, data):
     button = str(data['button_name'])
