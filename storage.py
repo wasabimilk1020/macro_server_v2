@@ -158,9 +158,13 @@ class DiamondStore:
         game_server TEXT NOT NULL DEFAULT '',
         diamond INTEGER,
         updated_at TEXT,
+        active INTEGER NOT NULL DEFAULT 1,
         PRIMARY KEY (pc_id, character_name)
       )
     ''')
+    columns = self.execute('PRAGMA table_info(diamond_balance)', read=True)
+    if not any(row[1] == 'active' for row in columns):
+      self.execute('ALTER TABLE diamond_balance ADD COLUMN active INTEGER NOT NULL DEFAULT 1')
 
   def execute(self, sql, params=(), many=False, read=False):
     db = sqlite3.connect(self.db_path)
@@ -176,10 +180,13 @@ class DiamondStore:
       db.close()
 
   def register_characters(self, pc_id, character_list):
-    self.execute(
-      'INSERT OR IGNORE INTO diamond_balance (pc_id, character_name) VALUES (?, ?)',
-      [(pc_id, name) for name in character_list], many=True
-    )
+    names = list(character_list)
+    with closing(sqlite3.connect(self.db_path)) as db, db:
+      db.execute('UPDATE diamond_balance SET active = 0 WHERE pc_id = ?', (pc_id,))
+      db.executemany('''
+        INSERT INTO diamond_balance (pc_id, character_name, active) VALUES (?, ?, 1)
+        ON CONFLICT(pc_id, character_name) DO UPDATE SET active = 1
+      ''', [(pc_id, name) for name in names])
 
   def update_diamond(self, pc_id, name, diamond):
     text = str(diamond).strip().replace(',', '')
@@ -209,5 +216,5 @@ class DiamondStore:
   def records(self):
     return self.execute('''
       SELECT pc_id, character_name, game_server, diamond, updated_at
-      FROM diamond_balance ORDER BY pc_id, character_name
+      FROM diamond_balance WHERE active = 1 ORDER BY pc_id, character_name
     ''', read=True)
