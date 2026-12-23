@@ -388,7 +388,11 @@ class TabContents(QWidget):
         created.update(command_names)
 
       else:
-        widget = QPushButton(button_name)
+        config = button_configs[button_name]
+        display_name = config.get("display_name") if config.get("subgroup") else ""
+        widget = QPushButton(display_name or button_name)
+        if display_name:
+          widget.setProperty("command_name", button_name)
         widget.setMinimumWidth(80)
         widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.button_widgets[button_name] = widget

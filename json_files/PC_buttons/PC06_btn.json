@@ -14,45 +14,275 @@
             "yRange": 10,
             "charging": 0
         },
-        "격전의섬": {
+        "격전의섬40레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "격전의섬",
+            "display_name": "40레벨"
+        },
+        "격전의섬50레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "격전의섬",
+            "display_name": "50레벨"
+        },
+        "격전의섬55레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "격전의섬",
+            "display_name": "55레벨"
+        },
+        "격전의섬60레벨": {
             "x": 1142,
             "y": 510,
             "xRange": 10,
             "yRange": 10,
             "charging": 2,
-            "subgroup": "던전"
+            "subgroup": "격전의섬",
+            "display_name": "60레벨"
         },
-        "파괴된성채": {
+        "격전의섬70레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "격전의섬",
+            "display_name": "70레벨"
+        },
+        "격전의섬78레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "격전의섬",
+            "display_name": "78레벨"
+        },
+        "격전의섬80레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "격전의섬",
+            "display_name": "80레벨"
+        },
+        "파괴된성채40레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "파괴된성채",
+            "display_name": "40레벨"
+        },
+        "파괴된성채50레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "파괴된성채",
+            "display_name": "50레벨"
+        },
+        "파괴된성채66레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "파괴된성채",
+            "display_name": "66레벨"
+        },
+        "파괴된성채60레벨": {
             "x": 1142,
             "y": 510,
             "xRange": 10,
             "yRange": 10,
             "charging": 1,
-            "subgroup": "던전"
+            "subgroup": "파괴된성채",
+            "display_name": "60레벨"
         },
-        "크루마탑": {
-            "x": 1141,
-            "y": 565,
-            "xRange": 10,
-            "yRange": 10,
-            "charging": 0,
-            "subgroup": "던전"
-        },
-        "상아탑": {
-            "x": 665,
-            "y": 675,
-            "xRange": 10,
-            "yRange": 10,
-            "charging": 2,
-            "subgroup": "던전"
-        },
-        "안타라스": {
-            "x": 1141,
+        "파괴된성채70레벨": {
+            "x": 0,
             "y": 0,
             "xRange": 0,
             "yRange": 0,
             "charging": 0,
-            "subgroup": "던전"
+            "subgroup": "파괴된성채",
+            "display_name": "70레벨"
+        },
+        "파괴된성채78레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "파괴된성채",
+            "display_name": "78레벨"
+        },
+        "파괴된성채80레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "파괴된성채",
+            "display_name": "80레벨"
+        },
+        "크루마탑1층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "크루마탑",
+            "display_name": "1층"
+        },
+        "크루마탑2층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "크루마탑",
+            "display_name": "2층"
+        },
+        "크루마탑3층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "크루마탑",
+            "display_name": "3층"
+        },
+        "크루마탑4층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "크루마탑",
+            "display_name": "4층"
+        },
+        "크루마탑5층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "크루마탑",
+            "display_name": "5층"
+        },
+        "크루마탑6층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "크루마탑",
+            "display_name": "6층"
+        },
+        "안타라스1층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "안타라스",
+            "display_name": "1층"
+        },
+        "안타라스4층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "안타라스",
+            "display_name": "4층"
+        },
+        "상아탑1층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "상아탑",
+            "display_name": "1층"
+        },
+        "상아탑2층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "상아탑",
+            "display_name": "2층"
+        },
+        "상아탑3층": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "상아탑",
+            "display_name": "3층"
+        },
+        "여명의사원40레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "여명의사원",
+            "display_name": "40레벨"
+        },
+        "여명의사원50레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "여명의사원",
+            "display_name": "50레벨"
+        },
+        "여명의사원55레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "여명의사원",
+            "display_name": "55레벨"
+        },
+        "여명의사원60레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "여명의사원",
+            "display_name": "60레벨"
+        },
+        "여명의사원70레벨": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0,
+            "subgroup": "여명의사원",
+            "display_name": "70레벨"
         },
         "봉인사원": {
             "x": 1145,
@@ -142,13 +372,6 @@
             "charging": 0
         },
         "운디네사원": {
-            "x": 1145,
-            "y": 510,
-            "xRange": 10,
-            "yRange": 10,
-            "charging": 0
-        },
-        "여명의사원": {
             "x": 1145,
             "y": 510,
             "xRange": 10,

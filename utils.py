@@ -49,6 +49,10 @@ def normalize_button_data(data):
         if not isinstance(config["subgroup"], str):
           raise ValueError(f"잘못된 하위 그룹: {name}")
         result[group][name]["subgroup"] = config["subgroup"].strip()
+      if "display_name" in config:
+        if not isinstance(config["display_name"], str):
+          raise ValueError(f"잘못된 표시 이름: {name}")
+        result[group][name]["display_name"] = config["display_name"].strip()
 
     for name, config in result[group].items():
       if group == BUNDLE_GROUP or not name.endswith("ON"):

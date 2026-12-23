@@ -126,6 +126,23 @@ class SubgroupTest(unittest.TestCase):
     self.assertTrue(button.isEnabled())
     self.assertEqual(group.text(), "파티 던전")
 
+  def test_display_name_sends_original_command_and_coordinates(self):
+    for pc, tab in self.tabs.items():
+      data = utils.load_button_json(self.path / f"{pc}_btn.json")
+      data["던전"]["격전의섬40레벨"] = dict(
+        config("격전의섬"), display_name="40레벨", x=123, y=456
+      )
+      utils.write_json(self.path / f"{pc}_btn.json", data)
+      tab.load_buttons()
+    self.app.processEvents()
+    button = self.tab.button_widgets["격전의섬40레벨"]
+    self.assertEqual(button.text(), "40레벨")
+    button.click()
+    self.socket.emit.assert_called_once_with("button_schedule", {
+      "격전의섬40레벨": [123, 456, 5, 5, 1], "character_list": {"캐릭터": 123}
+    }, to="sid1")
+    self.assertEqual(self.tab.button_group_widgets["격전의섬40레벨"].text(), "격전의섬 (1)")
+
   def test_running_count_and_reload(self):
     self.tab.start_animation("파티A")
     self.tab.start_animation("파티B")
@@ -189,8 +206,9 @@ class SubgroupTest(unittest.TestCase):
   def test_editor_save_move_all_tabs_and_clear(self):
     editor = self.tab.json_editor
     table = editor.tables[("PC01", "던전")]
-    self.assertEqual(table.columnCount(), 7)
+    self.assertEqual(table.columnCount(), 8)
     self.assertEqual(table.horizontalHeader().visualIndex(6), 1)
+    self.assertEqual(table.horizontalHeader().visualIndex(7), 2)
     table.item(0, 6).setText("일반 던전")
     table.setCurrentCell(0, 6)
     editor.move_row("PC01", "던전", 1)

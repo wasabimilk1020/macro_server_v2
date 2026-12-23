@@ -65,8 +65,12 @@ class JsonEditor(QWidget):
           table.setItem(row, 0, QTableWidgetItem(name))
           table.setItem(row, 1, QTableWidgetItem(", ".join(config["commands"])))
       else:
-        table = QTableWidget(len(items), 7)
-        table.setHorizontalHeaderLabels(["Name", "X", "Y", "X 범위", "Y 범위", "충전석", "하위 그룹"])
+        table = QTableWidget(len(items), 8)
+        table.setHorizontalHeaderLabels(["Name", "X", "Y", "X 범위", "Y 범위", "충전석", "하위 그룹", "표시 이름"])
+        table.horizontalHeaderItem(0).setToolTip("클라이언트로 전달되는 실제 명령 이름")
+        table.horizontalHeaderItem(7).setToolTip(
+          "하위 그룹의 일반 버튼에 표시할 이름입니다. 비워 두면 Name을 사용합니다."
+        )
         table.horizontalHeaderItem(6).setToolTip(
           "같은 이름의 하위 그룹은 드롭다운으로 묶입니다.\n"
           "비워 두면 일반 버튼으로 표시됩니다."
@@ -74,14 +78,16 @@ class JsonEditor(QWidget):
         self.populate_table(table, items)
 
         # 열 크기 조정
-        table.setColumnWidth(0, 70)  # Name
+        table.setColumnWidth(0, 115)  # Name
         table.setColumnWidth(1, 30)   # X
         table.setColumnWidth(2, 30)   # Y
         table.setColumnWidth(3, 45)   # X Range
         table.setColumnWidth(4, 45)   # Y Range
         table.setColumnWidth(5, 40)   # Delay
         table.setColumnWidth(6, 80)   # 하위 그룹
+        table.setColumnWidth(7, 80)   # 표시 이름
         table.horizontalHeader().moveSection(6, 1)
+        table.horizontalHeader().moveSection(7, 2)
 
       self.tables[(tab_name, category)] = table
 
@@ -137,6 +143,7 @@ class JsonEditor(QWidget):
       table.setItem(row, 4, QTableWidgetItem(str(item.get("yRange", 0))))
       table.setItem(row, 5, QTableWidgetItem(str(item.get("charging", 0))))
       table.setItem(row, 6, QTableWidgetItem(item.get("subgroup", "")))
+      table.setItem(row, 7, QTableWidgetItem(item.get("display_name", "")))
 
   def add_row(self, tab_name, category):
     self.on_cell_changed()
@@ -216,6 +223,9 @@ class JsonEditor(QWidget):
           subgroup = table.item(row, 6).text().strip() if table.item(row, 6) else ""
           if subgroup:
             data_to_save[category][button_name]["subgroup"] = subgroup
+          display_name = table.item(row, 7).text().strip() if table.item(row, 7) else ""
+          if display_name:
+            data_to_save[category][button_name]["display_name"] = display_name
 
       data_to_save = utils.normalize_button_data(data_to_save)
     except ValueError as e:
