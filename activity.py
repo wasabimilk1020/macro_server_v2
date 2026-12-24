@@ -117,9 +117,9 @@ class ActivityPanel(QWidget):
     if enabled:
       self.desktop_view_widths = [self.view.columnWidth(i) for i in range(4)]
     for button in (self.clear_filter, self.resolve_btn):
-      button.setMinimumHeight(48 if enabled else 0)
-    self.view.verticalHeader().setDefaultSectionSize(44 if enabled else 23)
-    for index, width in enumerate((120, 190, 200, 145) if enabled else self.desktop_view_widths):
+      button.setMinimumHeight(64 if enabled else 0)
+    self.view.verticalHeader().setDefaultSectionSize(60 if enabled else 23)
+    for index, width in enumerate((160, 220, 240, 160) if enabled else self.desktop_view_widths):
       self.view.setColumnWidth(index, width)
 
   def update_resolve_button(self, *args):

@@ -56,7 +56,7 @@ class MainWindow(QMainWindow):
     for i, title in enumerate(("스케줄", "다이아 현황")):
       button = QPushButton(title)
       button.setCheckable(True)
-      button.setMinimumHeight(48)
+      button.setMinimumHeight(64)
       button.clicked.connect(lambda checked, index=i: self.toggle_mobile_bottom(index))
       tools.addWidget(button, 1)
       self.mobile_bottom_buttons.append(button)
@@ -83,7 +83,7 @@ class MainWindow(QMainWindow):
       self.desktop_bottom_heights = self.bottom_heights.copy()
       width = self.screen().geometry().width()
       font = self.font()
-      font.setPointSize(16)
+      font.setPointSize(22)
       self.setFont(font)
       self.diamond_status.setFont(font)
       self.showFullScreen()
@@ -97,13 +97,13 @@ class MainWindow(QMainWindow):
     self.schedule_layout.setDirection(QBoxLayout.TopToBottom if enabled else QBoxLayout.LeftToRight)
     self.schedule_table.set_mobile_mode(enabled)
     for widget in (self.schedule_set_btn, self.diamond_status.view_combo, self.diamond_status.server_btn):
-      widget.setMinimumHeight(48 if enabled else 0)
-    self.diamond_status.table.verticalHeader().setDefaultSectionSize(44 if enabled else 20)
+      widget.setMinimumHeight(64 if enabled else 0)
+    self.diamond_status.table.verticalHeader().setDefaultSectionSize(60 if enabled else 20)
     self.main_bottom_right_tabs.tabBar().setVisible(not enabled)
     self.mobile_tools.setVisible(enabled)
     self.mode_btn.setText("일반 모드" if enabled else "모바일 모드")
-    self.mode_btn.setMinimumHeight(44 if enabled else 0)
-    self.mode_btn.setMinimumWidth(150 if enabled else 0)
+    self.mode_btn.setMinimumHeight(60 if enabled else 0)
+    self.mode_btn.setMinimumWidth(190 if enabled else 0)
 
     if enabled:
       self.main_bottom_right_tabs.hide()
@@ -111,11 +111,13 @@ class MainWindow(QMainWindow):
         button.setChecked(False)
     else:
       self.showNormal()
-      self.restoreGeometry(self.desktop_geometry)
       with QSignalBlocker(self.main_bottom_right_tabs):
         self.main_bottom_right_tabs.setCurrentIndex(self.desktop_bottom_index)
       self.main_bottom_right_tabs.show()
       self.bottom_heights = self.desktop_bottom_heights
+      self.main_vbox.activate()
+      self.layout().activate()
+      self.restoreGeometry(self.desktop_geometry)
       self.splitter.setSizes(self.desktop_splitter_sizes)
 
   def toggle_mobile_bottom(self, index):

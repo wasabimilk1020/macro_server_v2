@@ -52,8 +52,8 @@ class ScheduleTable(QWidget):
       for col in range(table.columnCount()):
         combo = table.cellWidget(1, col) if table.rowCount() == 2 else None
         if combo is not None:
-          combo.setMinimumHeight(44 if enabled else 0)
-      height = table.horizontalHeader().sizeHint().height() + table.rowCount() * 50 + 4
+          combo.setMinimumHeight(60 if enabled else 0)
+      height = table.horizontalHeader().sizeHint().height() + table.rowCount() * 66 + 4
       table.setFixedHeight(height if enabled else self.desktop_heights[i])
 
   def select_dungeon(self, group, index):

@@ -108,9 +108,10 @@ class ExecutionHistory(QWidget):
     self.overview.resize(920, 560)
     overview_layout = QVBoxLayout(self.overview)
     overview_layout.addWidget(self.table)
-    overview_layout.addWidget(QLabel(
+    self.overview_hint = QLabel(
       '완료(수동 포함)/대상 · * 기록된 캐릭터 기준 · 더블클릭하면 상세 이력이 열립니다.'
-    ))
+    )
+    overview_layout.addWidget(self.overview_hint)
     self.mobile_overview_controls = QWidget()
     controls = QHBoxLayout(self.mobile_overview_controls)
     controls.setContentsMargins(0, 0, 0, 0)
@@ -119,7 +120,7 @@ class ExecutionHistory(QWidget):
     close = QPushButton("닫기")
     close.clicked.connect(self.overview.reject)
     for button in (detail, close):
-      button.setMinimumHeight(48)
+      button.setMinimumHeight(64)
       controls.addWidget(button)
     overview_layout.addWidget(self.mobile_overview_controls)
     self.mobile_overview_controls.hide()
@@ -146,18 +147,22 @@ class ExecutionHistory(QWidget):
     for widget in (self.title_label, self.date_label, self.delete_btn):
       widget.setVisible(not enabled)
     for widget in (self.date_edit, self.today_btn, self.refresh_btn, self.overview_btn, self.alert_btn):
-      widget.setMinimumHeight(48 if enabled else 0)
+      widget.setMinimumHeight(64 if enabled else 0)
     if enabled:
       self.desktop_overview_size = self.overview.size()
     else:
       self.overview.resize(self.desktop_overview_size)
+    self.overview_btn.setText("PC 이력" if enabled else "전체 PC 이력")
     self.info_label.setWordWrap(enabled)
     self.alert_btn.setFont(self.font())
-    self.alert_btn.setMinimumWidth(120 if enabled else 0)
+    self.alert_btn.setMinimumWidth(145 if enabled else 0)
     self.overview.setFont(self.font())
     self.mobile_overview_controls.setVisible(enabled)
-    self.table.verticalHeader().setDefaultSectionSize(44 if enabled else 23)
-    self.table.setColumnWidth(0, 160 if enabled else 95)
+    self.overview_hint.setWordWrap(enabled)
+    self.table.verticalHeader().setDefaultSectionSize(60 if enabled else 23)
+    header = self.table.horizontalHeader()
+    header.setMinimumSectionSize(100 if enabled else 35)
+    self.table.setColumnWidth(0, 210 if enabled else 95)
 
   def show_overview(self):
     self.overview.setWindowTitle(f'전체 PC 실행 이력 · {self.selected_date()}')
@@ -316,14 +321,16 @@ class ExecutionHistory(QWidget):
         cell.setToolTip(text)
         table.setItem(i, j, cell)
     layout = QVBoxLayout(dialog)
-    layout.addWidget(QLabel('모든 실행 기록 (최신순) 및 오늘 미실행 캐릭터'))
+    hint = QLabel('모든 실행 기록 (최신순) 및 오늘 미실행 캐릭터')
+    hint.setWordWrap(self.mobile_mode)
+    layout.addWidget(hint)
     layout.addWidget(table)
     if self.mobile_mode:
       dialog.setFont(self.font())
       dialog.resize(int(self.window().width() * 0.94), int(self.window().height() * 0.65))
-      table.verticalHeader().setDefaultSectionSize(44)
+      table.verticalHeader().setDefaultSectionSize(60)
       close = QPushButton("닫기")
-      close.setMinimumHeight(48)
+      close.setMinimumHeight(64)
       close.clicked.connect(dialog.reject)
       layout.addWidget(close)
     dialog.exec_()

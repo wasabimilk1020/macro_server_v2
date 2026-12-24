@@ -69,6 +69,7 @@ class MobileModeTest(unittest.TestCase):
     old_size = window.size()
     old_font = btn.font().pointSize()
     old_top_width = tab.tree_widget.columnWidth(1)
+    old_detail_row_height = tab.activity.view.verticalHeader().defaultSectionSize()
     self.server.reset_mock()
 
     self.enter_mobile()
@@ -81,8 +82,15 @@ class MobileModeTest(unittest.TestCase):
     self.assertIsNone(self.tabs.tab_container.cornerWidget(Qt.TopRightCorner))
     self.assertTrue(tab.json_editor.isHidden())
     self.assertFalse(window.main_bottom_right_tabs.isVisible())
-    self.assertGreater(btn.minimumHeight(), 22)
-    self.assertGreater(btn.font().pointSize(), old_font)
+    self.assertEqual(btn.minimumHeight(), 64)
+    self.assertEqual(btn.font().pointSize(), 22)
+    self.assertEqual(tab.run_btn.height(), 64)
+    self.assertEqual(tab.tree_widget.visualItemRect(tab.rowId["A"]).height(), 60)
+    self.assertEqual(tab.activity.view.verticalHeader().defaultSectionSize(), 60)
+    self.assertEqual(window.execution_history.table.verticalHeader().defaultSectionSize(), 60)
+    self.assertEqual(window.diamond_status.table.verticalHeader().defaultSectionSize(), 60)
+    self.assertEqual(window.mode_btn.minimumHeight(), 60)
+    self.assertTrue(all(b.minimumHeight() == 64 for b in window.mobile_bottom_buttons))
     self.assertIs(tab.run_btn, run)
     item = next(i for i in range(grid.count()) if grid.itemAt(i).widget() is btn)
     self.assertEqual(grid.getItemPosition(item)[:2], (2, 0))
@@ -102,6 +110,8 @@ class MobileModeTest(unittest.TestCase):
     self.assertEqual(btn.font().pointSize(), old_font)
     self.assertEqual(tab.activity.font().pointSize(), old_font)
     self.assertEqual(tab.run_btn.height(), 22)
+    self.assertEqual(window.execution_history.overview_btn.text(), "전체 PC 이력")
+    self.assertEqual(tab.activity.view.verticalHeader().defaultSectionSize(), old_detail_row_height)
     self.assertEqual(tab.tree_widget.columnWidth(1), old_top_width)
     self.assertEqual(tab.sections.indexOf(activity), 1)
     self.assertEqual(tab.tabContents_layout.indexOf(tab.bundle_group_box), 4)
@@ -122,6 +132,8 @@ class MobileModeTest(unittest.TestCase):
   def test_results_remain_accessible_and_new_columns_follow_mobile_visibility(self):
     self.enter_mobile(720)
     self.assertEqual(self.tab.button_columns, 3)
+    self.assertEqual(self.tab.columns_for_grid(self.tab.setting_grid_layout), 2)
+    self.assertEqual(self.tab.columns_for_grid(self.tab.routine_grid_layout), 3)
     tree = self.tab.tree_widget
     self.assertTrue(all(tree.isColumnHidden(c) for c in range(4, tree.columnCount())))
     extra = (2, "PC01", "B", "새 루틴", "SUCCESS", "", f"{self.day} 13:00:00")
@@ -146,6 +158,29 @@ class MobileModeTest(unittest.TestCase):
     self.assertFalse(tree.isColumnHidden(col))
     self.assertEqual(self.tab.activity.records, [extra, self.record])
 
+  def test_larger_settings_buttons_fit_narrow_grid_after_reload(self):
+    tab = self.tab
+    config = {"x": 1, "y": 2, "xRange": 3, "yRange": 4, "charging": 5}
+    groups = {"세팅": {
+      "일반분해ON": config, "일반분해OFF": config,
+      "고급분해ON": config, "고급분해OFF": config,
+      "힐ON": config, "힐OFF": config,
+    }}
+    self.enter_mobile(720)
+    with patch("utils.load_button_json", return_value=groups):
+      tab.load_buttons()
+    self.app.processEvents()
+    grid = tab.setting_grid_layout
+    self.assertEqual([grid.getItemPosition(i)[:2] for i in range(grid.count())],
+                     [(0, 0), (0, 1), (1, 0)])
+    for button in tab.button_panel.findChildren(type(tab.run_btn)):
+      if button.property("toggle_choice"):
+        self.assertEqual(button.width(), 68)
+        self.assertEqual(button.minimumHeight(), 64)
+    self.window.set_mobile_mode(False)
+    self.assertEqual([grid.getItemPosition(i)[:2] for i in range(grid.count())],
+                     [(0, 0), (0, 1), (0, 2)])
+
   def test_bottom_tabs_restore_without_changing_schedule(self):
     window = self.window
     table = window.schedule_table
@@ -161,6 +196,7 @@ class MobileModeTest(unittest.TestCase):
     self.assertTrue(window.mobile_bottom_buttons[0].isChecked())
     self.assertEqual(table.tables[1].item(0, 0).text(), "13:30")
     self.assertGreater(table.tables[1].height(), original_height)
+    self.assertTrue(all(combo.minimumHeight() == 60 for combo in table.combos.values()))
     window.mobile_bottom_buttons[1].click()
     self.assertEqual(window.main_bottom_right_tabs.currentIndex(), 1)
     self.assertTrue(window.mobile_bottom_buttons[1].isChecked())

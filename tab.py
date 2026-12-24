@@ -2,7 +2,7 @@ from PyQt5.QtWidgets import (
   QWidget, QLabel, QVBoxLayout, QHBoxLayout, QTreeWidget,
   QTreeWidgetItem, QTabWidget, QTabBar, QHeaderView, QMenu, QPushButton,
   QMainWindow, QGroupBox, QLineEdit, QGridLayout, QSpinBox, QSizePolicy,
-  QInputDialog, QMessageBox, QButtonGroup, QWidgetAction, QScrollArea, QSplitter, QBoxLayout, QDialog
+  QInputDialog, QMessageBox, QButtonGroup, QWidgetAction, QScrollArea, QSplitter, QBoxLayout, QDialog, QLayout
 )
 from PyQt5.QtCore import QSize, Qt, QVariantAnimation, QSignalBlocker, pyqtSignal
 from PyQt5.QtGui import QBrush, QPainter, QPen, QColor, QPixmap, QIcon, QMovie, QStandardItemModel
@@ -149,7 +149,7 @@ class TabContents(QWidget):
     self.mobile_images_btn = QPushButton("스크린샷 보기")
     self.mobile_images_btn.clicked.connect(self.open_images)
     for button in (self.mobile_history_btn, self.mobile_results_btn, self.mobile_images_btn):
-      button.setMinimumHeight(48)
+      button.setMinimumHeight(64)
       toolbar.addWidget(button, 1)
     self.mobile_toolbar.hide()
 
@@ -176,7 +176,7 @@ class TabContents(QWidget):
     dialog.setWindowTitle(f"{self.tab_name} · {title}")
     layout = QVBoxLayout(dialog)
     close = QPushButton("닫기")
-    close.setMinimumHeight(48)
+    close.setMinimumHeight(64)
     close.clicked.connect(dialog.reject)
     layout.addWidget(close)
     return dialog, layout
@@ -222,15 +222,16 @@ class TabContents(QWidget):
       self.image_main_layout.setDirection(QBoxLayout.TopToBottom)
       self.mobile_results_btn.setChecked(False)
       tree.setStyleSheet(self.desktop_tree_style + """
-        QTreeWidget::item { height: 46px; }
-        QTreeView::indicator { width: 26px; height: 26px; }
+        QTreeWidget::item { height: 60px; }
+        QTreeView::indicator { width: 32px; height: 32px; }
       """)
-      tree.status_min_width = 240
-      for col, width in enumerate((60, 180, 170)):
+      tree.status_min_width = 280 if columns == 4 else 240
+      widths = (64, 200, 180) if columns == 4 else (52, 166, 150)
+      for col, width in enumerate(widths):
         tree.setColumnWidth(col, width)
       for col, name in enumerate(self.result_columns, 4):
-        tree.setColumnWidth(col, max(118, tree.fontMetrics().horizontalAdvance(name) + 24))
-      self.sections.setSizes([280, 720])
+        tree.setColumnWidth(col, max(145, tree.fontMetrics().horizontalAdvance(name) + 24))
+      self.sections.setSizes([390, 610])
     else:
       self.activity_dialog.reject()
       self.image_dialog.reject()
@@ -265,22 +266,28 @@ class TabContents(QWidget):
     self.tabContents_layout.insertWidget(1 if enabled else 4, self.bundle_group_box)
     for grid in (self.dungeon_grid_layout, self.routine_grid_layout,
                  self.setting_grid_layout, self.bundle_grid_layout):
+      grid_columns = self.columns_for_grid(grid)
       widgets = [grid.itemAt(i).widget() for i in range(grid.count())]
       for i, widget in enumerate(widgets):
         grid.removeWidget(widget)
-        grid.addWidget(widget, i // self.button_columns, i % self.button_columns)
+        grid.addWidget(widget, i // grid_columns, i % grid_columns)
       grid.setSpacing(8 if enabled else 3)
     self.apply_button_sizes()
+
+  def columns_for_grid(self, grid):
+    if self.mobile_mode and self.button_columns == 3 and grid is self.setting_grid_layout:
+      return 2
+    return self.button_columns
 
   def apply_button_sizes(self):
     for button in self.button_panel.findChildren(QPushButton):
       button.setFont(self.font())
       if button is self.run_btn:
-        button.setFixedSize(100, 48 if self.mobile_mode else 22)
+        button.setFixedSize(110 if self.mobile_mode else 100, 64 if self.mobile_mode else 22)
       else:
-        button.setMinimumHeight(48 if self.mobile_mode else 0)
+        button.setMinimumHeight(64 if self.mobile_mode else 0)
         if button.property("toggle_choice"):
-          button.setFixedWidth(52 if self.mobile_mode else 30)
+          button.setFixedWidth(68 if self.mobile_mode else 30)
     for menu in self.button_panel.findChildren(QMenu):
       menu.setFont(self.font())
 
@@ -524,7 +531,8 @@ class TabContents(QWidget):
       button.setToolTip(tooltip)
 
   def create_button(self, grid_layout, button_configs):
-    grid_layout.setSpacing(3)
+    columns = self.columns_for_grid(grid_layout)
+    grid_layout.setSpacing(8 if self.mobile_mode else 3)
     grid_layout.setContentsMargins(4, 1, 4, 2)
 
     while grid_layout.count():
@@ -597,7 +605,7 @@ class TabContents(QWidget):
           menu = QMenu(group_btn)
           group_btn.setMenu(menu)
           subgroup_menus[subgroup] = group_btn, menu
-          grid_layout.addWidget(group_btn, i // self.button_columns, i % self.button_columns)
+          grid_layout.addWidget(group_btn, i // columns, i % columns)
           i += 1
 
         group_btn, menu = subgroup_menus[subgroup]
@@ -610,7 +618,7 @@ class TabContents(QWidget):
 
         self.button_widgets[button_name].clicked.connect(menu.close)
       else:
-        grid_layout.addWidget(widget, i // self.button_columns, i % self.button_columns)
+        grid_layout.addWidget(widget, i // columns, i % columns)
         i += 1
 
   def create_on_off_button(self, name, on_name, off_name):
@@ -633,8 +641,8 @@ class TabContents(QWidget):
 
     on_btn.setProperty("toggle_choice", True)
     off_btn.setProperty("toggle_choice", True)
-    on_btn.setFixedWidth(52 if self.mobile_mode else 30)
-    off_btn.setFixedWidth(52 if self.mobile_mode else 30)
+    on_btn.setFixedWidth(68 if self.mobile_mode else 30)
+    off_btn.setFixedWidth(68 if self.mobile_mode else 30)
     on_btn.setChecked(True)
 
     command_btn.setProperty("command_name", on_name)
@@ -881,18 +889,24 @@ class Tab(QWidget):
     self.mobile_mode = enabled
     bar = self.tab_container.tabBar()
     bar.setStyleSheet(
-      "QTabBar::tab { min-height: 46px; padding: 4px 8px; } "
+      "QTabBar::tab { font-size: 20pt; min-height: 60px; padding: 4px 2px; } "
       "QTabBar::scroller { width: 64px; }" if enabled else "")
     bar.setUsesScrollButtons(True)
-    self.tab_container.setIconSize(QSize(34, 20) if enabled else QSize(28, 16))
+    self.tab_container.setIconSize(QSize(28, 20) if enabled else QSize(28, 16))
     self.tab_container.setCornerWidget(None if enabled else self.json_toggle_btn, Qt.TopRightCorner)
     self.json_toggle_btn.setVisible(not enabled)
     self.toggle_json_editor(self.json_toggle_btn.isChecked() and not enabled)
     font = self.font()
-    font.setPointSize(font.pointSize())
+    self.tab_container.setFont(font)
     for tab in self.tab_contents.values():
       tab.setFont(font)
       tab.set_mobile_mode(enabled, columns)
+      if not enabled:
+        # 숨겨진 JSON 편집기의 확대된 레이아웃 크기를 데스크톱 복귀 전에 갱신한다.
+        for layout in reversed(tab.json_editor.findChildren(QLayout)):
+          layout.invalidate()
+        tab.json_editor.updateGeometry()
+        tab.tab_layout.invalidate()
 
   def create_tabs(self, tab_count, tab_container):
     for i in range(1, tab_count + 1):
