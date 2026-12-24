@@ -1,6 +1,6 @@
 from PyQt5.QtCore import QSignalBlocker, Qt, pyqtSignal
 from PyQt5.QtWidgets import (
-  QAbstractItemView, QComboBox, QHeaderView, QHBoxLayout, QTableWidget,
+  QAbstractItemView, QBoxLayout, QComboBox, QHeaderView, QHBoxLayout, QTableWidget,
   QTableWidgetItem, QWidget
 )
 
@@ -43,6 +43,18 @@ class ScheduleTable(QWidget):
         table.setFixedHeight(table.horizontalHeader().sizeHint().height() + 40)
       self.tables.append(table)
       self.table_layout.addWidget(table, len(titles))
+
+  def set_mobile_mode(self, enabled):
+    self.table_layout.setDirection(QBoxLayout.TopToBottom if enabled else QBoxLayout.LeftToRight)
+    if enabled:
+      self.desktop_heights = [table.minimumHeight() for table in self.tables]
+    for i, table in enumerate(self.tables):
+      for col in range(table.columnCount()):
+        combo = table.cellWidget(1, col) if table.rowCount() == 2 else None
+        if combo is not None:
+          combo.setMinimumHeight(44 if enabled else 0)
+      height = table.horizontalHeader().sizeHint().height() + table.rowCount() * 50 + 4
+      table.setFixedHeight(height if enabled else self.desktop_heights[i])
 
   def select_dungeon(self, group, index):
     if index >= 0:

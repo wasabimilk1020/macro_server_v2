@@ -74,13 +74,21 @@ class ActivityPanel(QWidget):
     self.clear_filter = QPushButton('전체 보기')
     self.clear_filter.clicked.connect(self.show_all)
     bar = QHBoxLayout()
-    bar.addWidget(QLabel('상세 실행 이력'))
+    self.detail_title = QLabel('상세 실행 이력')
+    bar.addWidget(self.detail_title)
     bar.addWidget(self.scope, 1)
     bar.addWidget(self.clear_filter)
+    self.resolve_btn = QPushButton("오류 처리")
+    self.resolve_btn.hide()
+    self.resolve_btn.setEnabled(False)
+    self.resolve_btn.clicked.connect(self.resolve_selected)
+    bar.addWidget(self.resolve_btn)
 
     self.view = QTableView()
     self.model = DetailModel(self.view)
     self.view.setModel(self.model)
+    self.view.selectionModel().currentChanged.connect(self.update_resolve_button)
+    self.model.modelReset.connect(self.update_resolve_button)
     self.view.verticalHeader().hide()
     self.view.verticalHeader().setDefaultSectionSize(23)
     self.view.horizontalHeader().setStretchLastSection(True)
@@ -101,6 +109,29 @@ class ActivityPanel(QWidget):
     self.view.customContextMenuRequested.connect(self.detail_menu)
     tab.tree_widget.itemClicked.connect(self.select_item)
     self.render()
+
+  def set_mobile_mode(self, enabled):
+    self.scope.setWordWrap(enabled)
+    self.detail_title.setVisible(not enabled)
+    self.resolve_btn.setVisible(enabled)
+    if enabled:
+      self.desktop_view_widths = [self.view.columnWidth(i) for i in range(4)]
+    for button in (self.clear_filter, self.resolve_btn):
+      button.setMinimumHeight(48 if enabled else 0)
+    self.view.verticalHeader().setDefaultSectionSize(44 if enabled else 23)
+    for index, width in enumerate((120, 190, 200, 145) if enabled else self.desktop_view_widths):
+      self.view.setColumnWidth(index, width)
+
+  def update_resolve_button(self, *args):
+    index = self.view.currentIndex()
+    self.resolve_btn.setEnabled(
+      index.isValid() and 0 <= index.row() < len(self.model.rows)
+      and self.model.rows[index.row()][4] in FAILURE_RESULTS)
+
+  def resolve_selected(self):
+    index = self.view.currentIndex()
+    if index.isValid() and 0 <= index.row() < len(self.model.rows):
+      self.error_menu(self.view, self.view.visualRect(index).center(), [self.model.rows[index.row()]])
 
   def tree_menu(self, pos):
     tree = self.tab.tree_widget
@@ -127,6 +158,9 @@ class ActivityPanel(QWidget):
       return
     active = {(r[0], r[6]) for r in self.tab.active_errors}
     menu = QMenu(self)
+    if self.tab.mobile_mode:
+      menu.setFont(self.font())
+      menu.setStyleSheet("QMenu::item { padding: 12px 18px; }")
     actions = {}
     for r in records:
       label = "Status Check" if r[3] == STATUS_BUTTON else r[3]
@@ -192,7 +226,7 @@ class ActivityPanel(QWidget):
       for col, name in enumerate(buttons, FIRST_RESULT):
         tree.setColumnWidth(col, max(78, tree.fontMetrics().horizontalAdvance(name) + 24))
         tree.headerItem().setTextAlignment(col, Qt.AlignCenter)
-      tree.fit_status()
+      tab.sync_result_columns()
     with QSignalBlocker(tab.tree_widget):
       for col, button in enumerate(buttons, FIRST_RESULT):
         for name, row in tab.rowId.items():

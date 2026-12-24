@@ -1,6 +1,6 @@
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, QSignalBlocker
 from PyQt5.QtWidgets import (
-  QHBoxLayout, QMainWindow, QMessageBox, QPushButton, QSplitter, QTabWidget,
+  QBoxLayout, QHBoxLayout, QMainWindow, QMessageBox, QPushButton, QSplitter, QTabWidget,
   QVBoxLayout, QWidget
 )
 
@@ -16,19 +16,20 @@ class MainWindow(QMainWindow):
     super().__init__()
     self.setWindowTitle("Lineage2M")
     self.setGeometry(1920, 880, 1080, 1000)
+    self.mobile_mode = False
 
     self.tab = Tab(tab_count=PC_COUNT)
     self.execution_history = ExecutionHistory(self.tab.tab_contents)
 
     self.main_bottom_right_tabs = QTabWidget()
-    schedule_page = QWidget()
-    self.schedule_layout = QHBoxLayout(schedule_page)
+    self.schedule_page = QWidget()
+    self.schedule_layout = QHBoxLayout(self.schedule_page)
     self.schedule_table = ScheduleTable()
     self.schedule_set_btn = QPushButton("스케줄 설정")
     self.schedule_layout.addWidget(self.schedule_table, 1)
     self.schedule_layout.addWidget(self.schedule_set_btn)
     self.diamond_status = DiamondStatus(self.tab.tab_contents.keys())
-    self.main_bottom_right_tabs.addTab(schedule_page, "스케줄")
+    self.main_bottom_right_tabs.addTab(self.schedule_page, "스케줄")
     self.main_bottom_right_tabs.addTab(self.diamond_status, "다이아 현황")
 
     self.splitter = QSplitter(Qt.Vertical)
@@ -47,9 +48,105 @@ class MainWindow(QMainWindow):
     self.main_vbox.setContentsMargins(10, 6, 10, 6)
     self.main_vbox.addWidget(self.execution_history)
     self.main_vbox.addWidget(self.splitter, 1)
+
+    self.mobile_tools = QWidget()
+    tools = QHBoxLayout(self.mobile_tools)
+    tools.setContentsMargins(0, 0, 0, 0)
+    self.mobile_bottom_buttons = []
+    for i, title in enumerate(("스케줄", "다이아 현황")):
+      button = QPushButton(title)
+      button.setCheckable(True)
+      button.setMinimumHeight(48)
+      button.clicked.connect(lambda checked, index=i: self.toggle_mobile_bottom(index))
+      tools.addWidget(button, 1)
+      self.mobile_bottom_buttons.append(button)
+    self.mobile_tools.hide()
+    self.main_vbox.addWidget(self.mobile_tools)
     self.setCentralWidget(self.main_widget)
 
+    self.mode_btn = QPushButton("모바일 모드")
+    self.mode_btn.setShortcut("F11")
+    self.mode_btn.setToolTip("F11: 모바일 전체화면 / 일반 화면")
+    self.mode_btn.clicked.connect(lambda: self.set_mobile_mode(not self.mobile_mode))
+    self.statusBar().addPermanentWidget(self.mode_btn)
+
+  def set_mobile_mode(self, enabled):
+    if self.mobile_mode == enabled:
+      return
+    self.mobile_mode = enabled
+    if enabled:
+      self.desktop_geometry = self.saveGeometry()
+      self.desktop_font = self.font()
+      self.desktop_diamond_font = self.diamond_status.font()
+      self.desktop_splitter_sizes = self.splitter.sizes()
+      self.desktop_bottom_index = self.main_bottom_right_tabs.currentIndex()
+      self.desktop_bottom_heights = self.bottom_heights.copy()
+      width = self.screen().geometry().width()
+      font = self.font()
+      font.setPointSize(16)
+      self.setFont(font)
+      self.diamond_status.setFont(font)
+      self.showFullScreen()
+      self.tab.set_mobile_mode(True, 4 if width >= 900 else 3)
+    else:
+      self.setFont(self.desktop_font)
+      self.diamond_status.setFont(self.desktop_diamond_font)
+      self.tab.set_mobile_mode(False)
+
+    self.execution_history.set_mobile_mode(enabled)
+    self.schedule_layout.setDirection(QBoxLayout.TopToBottom if enabled else QBoxLayout.LeftToRight)
+    self.schedule_table.set_mobile_mode(enabled)
+    for widget in (self.schedule_set_btn, self.diamond_status.view_combo, self.diamond_status.server_btn):
+      widget.setMinimumHeight(48 if enabled else 0)
+    self.diamond_status.table.verticalHeader().setDefaultSectionSize(44 if enabled else 20)
+    self.main_bottom_right_tabs.tabBar().setVisible(not enabled)
+    self.mobile_tools.setVisible(enabled)
+    self.mode_btn.setText("일반 모드" if enabled else "모바일 모드")
+    self.mode_btn.setMinimumHeight(44 if enabled else 0)
+    self.mode_btn.setMinimumWidth(150 if enabled else 0)
+
+    if enabled:
+      self.main_bottom_right_tabs.hide()
+      for button in self.mobile_bottom_buttons:
+        button.setChecked(False)
+    else:
+      self.showNormal()
+      self.restoreGeometry(self.desktop_geometry)
+      with QSignalBlocker(self.main_bottom_right_tabs):
+        self.main_bottom_right_tabs.setCurrentIndex(self.desktop_bottom_index)
+      self.main_bottom_right_tabs.show()
+      self.bottom_heights = self.desktop_bottom_heights
+      self.splitter.setSizes(self.desktop_splitter_sizes)
+
+  def toggle_mobile_bottom(self, index):
+    tabs = self.main_bottom_right_tabs
+    if not tabs.isHidden() and tabs.currentIndex() == index:
+      tabs.hide()
+    else:
+      tabs.setCurrentIndex(index)
+      tabs.show()
+      self.resize_mobile_bottom()
+    self.sync_mobile_bottom_buttons()
+
+  def sync_mobile_bottom_buttons(self):
+    tabs = self.main_bottom_right_tabs
+    for i, button in enumerate(self.mobile_bottom_buttons):
+      button.setChecked(not tabs.isHidden() and tabs.currentIndex() == i)
+
+  def resize_mobile_bottom(self):
+    height = self.splitter.height()
+    if self.main_bottom_right_tabs.currentIndex() == 0:
+      bottom = self.schedule_page.minimumSizeHint().height() + 52
+    else:
+      bottom = max(300, int(height * 0.4))
+    self.splitter.setSizes([max(0, height - bottom), bottom])
+
   def resize_bottom(self, index):
+    if self.mobile_mode:
+      if not self.main_bottom_right_tabs.isHidden():
+        self.resize_mobile_bottom()
+      self.sync_mobile_bottom_buttons()
+      return
     sizes = self.splitter.sizes()
     self.bottom_heights[1 - index] = sizes[1]
     height = self.bottom_heights[index]

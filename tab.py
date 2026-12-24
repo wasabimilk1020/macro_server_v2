@@ -2,7 +2,7 @@ from PyQt5.QtWidgets import (
   QWidget, QLabel, QVBoxLayout, QHBoxLayout, QTreeWidget,
   QTreeWidgetItem, QTabWidget, QTabBar, QHeaderView, QMenu, QPushButton,
   QMainWindow, QGroupBox, QLineEdit, QGridLayout, QSpinBox, QSizePolicy,
-  QInputDialog, QMessageBox, QButtonGroup, QWidgetAction, QScrollArea, QSplitter
+  QInputDialog, QMessageBox, QButtonGroup, QWidgetAction, QScrollArea, QSplitter, QBoxLayout, QDialog
 )
 from PyQt5.QtCore import QSize, Qt, QVariantAnimation, QSignalBlocker, pyqtSignal
 from PyQt5.QtGui import QBrush, QPainter, QPen, QColor, QPixmap, QIcon, QMovie, QStandardItemModel
@@ -41,22 +41,36 @@ class ImageViewer(QLabel):
   def __init__(self, image_path):
     super().__init__()
     self.path=image_path
+    self.mobile_mode = False
 
   def set_pixmap(self):
-    self.full_pixmap = QPixmap(self.path)  # 전체 이미지
-    self.setPixmap(self.full_pixmap.copy(0, 0, 50, 30))  # 일부 이미지만 표시
+    self.full_pixmap = QPixmap(self.path)
+    self.show_preview()
+
+  def set_mobile_mode(self, enabled):
+    self.mobile_mode = enabled
+    self.show_preview()
+
+  def show_preview(self):
+    if self.mobile_mode and not self.full_pixmap.isNull():
+      self.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+      self.setPixmap(self.full_pixmap.scaled(480, 200, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+    else:
+      self.setPixmap(self.full_pixmap.copy(0, 0, 50, 30))
 
   def enterEvent(self, event):
-    """마우스가 들어왔을 때 전체 이미지를 표시"""
-    self.setPixmap(self.full_pixmap.copy(0, 0, 100, 30))
+    if not self.mobile_mode:
+      self.setPixmap(self.full_pixmap.copy(0, 0, 100, 30))
     super().enterEvent(event)
 
   def leaveEvent(self, event):
-    """마우스가 나갔을 때 이미지를 일부만 표시"""
-    self.setPixmap(self.full_pixmap.copy(0, 0, 50, 30))
+    if not self.mobile_mode:
+      self.setPixmap(self.full_pixmap.copy(0, 0, 50, 30))
     super().leaveEvent(event)
 
 class AccountTree(QTreeWidget):
+  status_min_width = 165
+
   def resizeEvent(self, event):
     super().resizeEvent(event)
     self.fit_status()
@@ -64,7 +78,7 @@ class AccountTree(QTreeWidget):
   def fit_status(self):
     if self.columnCount() >= 4:
       others = self.header().length() - self.columnWidth(3)
-      self.setColumnWidth(3, max(165, self.viewport().width() - others))
+      self.setColumnWidth(3, max(self.status_min_width, self.viewport().width() - others))
 
 
 # 탭 내부 위젯 및 레이아웃
@@ -85,6 +99,8 @@ class TabContents(QWidget):
     self.rowId={} #{"아이디":rowId}
     self.tab_contents=tab_contents  # 전체 PC 명령 및 탭 접근에 사용
     
+    self.mobile_mode = False
+    self.button_columns = 8
     self.result_columns = []
     self.tree_widget = AccountTree()
     self.tree_widget.setHeaderLabels(["", "캐릭터", "최근 시각", "현재 상태"])
@@ -122,8 +138,151 @@ class TabContents(QWidget):
     self.sections.setSizes([184, 142, 442])
     self.tab_layout = QHBoxLayout(self)
     self.tab_layout.setContentsMargins(6, 6, 6, 4)
-    self.tab_layout.addWidget(self.sections, 1)
+    self.mobile_toolbar = QWidget()
+    toolbar = QHBoxLayout(self.mobile_toolbar)
+    toolbar.setContentsMargins(0, 0, 0, 0)
+    self.mobile_history_btn = QPushButton("상세 실행 이력")
+    self.mobile_history_btn.clicked.connect(self.open_activity)
+    self.mobile_results_btn = QPushButton("루틴 결과")
+    self.mobile_results_btn.setCheckable(True)
+    self.mobile_results_btn.toggled.connect(self.sync_result_columns)
+    self.mobile_images_btn = QPushButton("스크린샷 보기")
+    self.mobile_images_btn.clicked.connect(self.open_images)
+    for button in (self.mobile_history_btn, self.mobile_results_btn, self.mobile_images_btn):
+      button.setMinimumHeight(48)
+      toolbar.addWidget(button, 1)
+    self.mobile_toolbar.hide()
+
+    body = QWidget()
+    body_layout = QVBoxLayout(body)
+    body_layout.setContentsMargins(0, 0, 0, 0)
+    body_layout.setSpacing(4)
+    body_layout.addWidget(self.mobile_toolbar)
+    body_layout.addWidget(self.sections, 1)
+    self.tab_layout.addWidget(body, 1)
     self.tab_layout.addWidget(self.json_editor)
+
+    self.activity_dialog, self.activity_dialog_layout = self.mobile_dialog("상세 실행 이력")
+    self.image_dialog, image_dialog_layout = self.mobile_dialog("스크린샷")
+    self.image_scroll = QScrollArea()
+    self.image_scroll.setWidgetResizable(True)
+    image_dialog_layout.insertWidget(0, self.image_scroll, 1)
+    self.image_empty_label = QLabel("수신된 스크린샷 없음")
+    image_dialog_layout.insertWidget(0, self.image_empty_label)
+    self.image_empty_label.hide()
+
+  def mobile_dialog(self, title):
+    dialog = QDialog(self)
+    dialog.setWindowTitle(f"{self.tab_name} · {title}")
+    layout = QVBoxLayout(dialog)
+    close = QPushButton("닫기")
+    close.setMinimumHeight(48)
+    close.clicked.connect(dialog.reject)
+    layout.addWidget(close)
+    return dialog, layout
+
+  def open_mobile_dialog(self, dialog):
+    window = self.window()
+    dialog.resize(int(window.width() * 0.94), int(window.height() * 0.75))
+    dialog.open()
+
+  def open_activity(self):
+    self.open_mobile_dialog(self.activity_dialog)
+
+  def open_images(self):
+    self.image_empty_label.setVisible(self.image_main_layout.count() == 0)
+    self.open_mobile_dialog(self.image_dialog)
+
+  def sync_result_columns(self, *args):
+    hidden = self.mobile_mode and not self.mobile_results_btn.isChecked()
+    if self.mobile_mode:
+      self.mobile_results_btn.setText("루틴 결과 보기" if hidden else "루틴 결과 숨기기")
+    for col in range(4, self.tree_widget.columnCount()):
+      self.tree_widget.setColumnHidden(col, hidden)
+    self.tree_widget.fit_status()
+
+  def set_mobile_mode(self, enabled, columns=4):
+    if self.mobile_mode == enabled:
+      return
+    self.mobile_mode = enabled
+    self.button_columns = columns if enabled else 8
+    tree = self.tree_widget
+    if enabled:
+      self.desktop_section_sizes = self.sections.sizes()
+      self.desktop_columns = {
+        tree.headerItem().text(c): tree.columnWidth(c) for c in range(tree.columnCount())
+      }
+      self.desktop_tree_style = tree.styleSheet()
+      self.activity_dialog.setFont(self.font())
+      self.image_dialog.setFont(self.font())
+      self.activity_dialog_layout.insertWidget(0, self.activity, 1)
+      self.activity.show()
+      self.image_scroll.setWidget(self.image_panel)
+      self.image_panel.show()
+      self.image_main_layout.setDirection(QBoxLayout.TopToBottom)
+      self.mobile_results_btn.setChecked(False)
+      tree.setStyleSheet(self.desktop_tree_style + """
+        QTreeWidget::item { height: 46px; }
+        QTreeView::indicator { width: 26px; height: 26px; }
+      """)
+      tree.status_min_width = 240
+      for col, width in enumerate((60, 180, 170)):
+        tree.setColumnWidth(col, width)
+      for col, name in enumerate(self.result_columns, 4):
+        tree.setColumnWidth(col, max(118, tree.fontMetrics().horizontalAdvance(name) + 24))
+      self.sections.setSizes([280, 720])
+    else:
+      self.activity_dialog.reject()
+      self.image_dialog.reject()
+      self.sections.insertWidget(1, self.activity)
+      self.activity.show()
+      self.image_scroll.takeWidget()
+      self.tabContents_layout.addWidget(self.image_panel)
+      self.image_panel.show()
+      self.image_main_layout.setDirection(QBoxLayout.LeftToRight)
+      tree.setStyleSheet(self.desktop_tree_style)
+      tree.status_min_width = 165
+      for col in range(tree.columnCount()):
+        name = tree.headerItem().text(col)
+        tree.setColumnHidden(col, False)
+        tree.setColumnWidth(col, self.desktop_columns.get(
+          name, max(78, tree.fontMetrics().horizontalAdvance(name) + 24)
+        ))
+      self.sections.setSizes(self.desktop_section_sizes)
+    self.sync_result_columns()
+    self.mobile_toolbar.setVisible(enabled)
+    self.activity.set_mobile_mode(enabled)
+    for viewer in self.image_panel.findChildren(ImageViewer):
+      viewer.set_mobile_mode(enabled)
+    self.status_reset_btn_layout.setDirection(
+      QBoxLayout.TopToBottom if enabled else QBoxLayout.LeftToRight)
+    self.next_status_label.setWordWrap(enabled)
+    self.next_status_label.setSizePolicy(
+      QSizePolicy.Expanding if enabled else QSizePolicy.Preferred, QSizePolicy.Preferred)
+    for button in (self.set_account_btn, self.reset_button):
+      button.setSizePolicy(QSizePolicy.Expanding if enabled else QSizePolicy.Fixed, QSizePolicy.Fixed)
+    self.tabContents_layout.removeWidget(self.bundle_group_box)
+    self.tabContents_layout.insertWidget(1 if enabled else 4, self.bundle_group_box)
+    for grid in (self.dungeon_grid_layout, self.routine_grid_layout,
+                 self.setting_grid_layout, self.bundle_grid_layout):
+      widgets = [grid.itemAt(i).widget() for i in range(grid.count())]
+      for i, widget in enumerate(widgets):
+        grid.removeWidget(widget)
+        grid.addWidget(widget, i // self.button_columns, i % self.button_columns)
+      grid.setSpacing(8 if enabled else 3)
+    self.apply_button_sizes()
+
+  def apply_button_sizes(self):
+    for button in self.button_panel.findChildren(QPushButton):
+      button.setFont(self.font())
+      if button is self.run_btn:
+        button.setFixedSize(100, 48 if self.mobile_mode else 22)
+      else:
+        button.setMinimumHeight(48 if self.mobile_mode else 0)
+        if button.property("toggle_choice"):
+          button.setFixedWidth(52 if self.mobile_mode else 30)
+    for menu in self.button_panel.findChildren(QMenu):
+      menu.setFont(self.font())
 
   def on_check_allOrnot(self, item, column):
     if column != 0:
@@ -190,8 +349,10 @@ class TabContents(QWidget):
 
     self.status_reset_btn_layout = QHBoxLayout()  #status 라벨과 reset 버튼 메인 레이아웃
     self.status_reset_btn_layout.addLayout(self.client_status_horizontal)
-    self.status_reset_btn_layout.addWidget(self.set_account_btn)
-    self.status_reset_btn_layout.addWidget(self.reset_button)
+    account_buttons = QHBoxLayout()
+    account_buttons.addWidget(self.set_account_btn)
+    account_buttons.addWidget(self.reset_button)
+    self.status_reset_btn_layout.addLayout(account_buttons)
 
     #버튼 그룹박스 위젯에 각각 grid layout 세팅
     self.dungeon_grid_layout = QGridLayout()
@@ -217,8 +378,10 @@ class TabContents(QWidget):
     self.tabContents_layout.addWidget(self.setting_group_btn_layout)
     self.tabContents_layout.addWidget(self.bundle_group_box)
 
-    self.image_main_layout=QHBoxLayout()  #이미지 레이아웃
-    self.tabContents_layout.addLayout(self.image_main_layout)
+    self.image_panel = QWidget()
+    self.image_main_layout = QHBoxLayout(self.image_panel)
+    self.image_main_layout.setContentsMargins(0, 0, 0, 0)
+    self.tabContents_layout.addWidget(self.image_panel)
 
     self.button_panel = QWidget()
     self.button_panel.setLayout(self.tabContents_layout)
@@ -325,10 +488,12 @@ class TabContents(QWidget):
       if name in self.button_widgets:
         self.start_animation(name)
     self.update_bundle_status()
+    if self.mobile_mode:
+      self.apply_button_sizes()
 
   def create_bundle_buttons(self, bundles):
     layout = self.bundle_grid_layout
-    layout.setSpacing(3)
+    layout.setSpacing(8 if self.mobile_mode else 3)
     layout.setContentsMargins(4, 1, 4, 2)
     while layout.count():
       layout.takeAt(0).widget().deleteLater()
@@ -342,7 +507,7 @@ class TabContents(QWidget):
       button.customContextMenuRequested.connect(self.show_context_menu)
       button.clicked.connect(lambda checked=False, n=name: self.send_command_to_client(n))
       self.bundle_widgets[name] = button
-      layout.addWidget(button, i // 8, i % 8)
+      layout.addWidget(button, i // self.button_columns, i % self.button_columns)
     self.bundle_group_box.setVisible(bool(bundles))
 
   def update_bundle_status(self):
@@ -432,7 +597,7 @@ class TabContents(QWidget):
           menu = QMenu(group_btn)
           group_btn.setMenu(menu)
           subgroup_menus[subgroup] = group_btn, menu
-          grid_layout.addWidget(group_btn, i // 8, i % 8)
+          grid_layout.addWidget(group_btn, i // self.button_columns, i % self.button_columns)
           i += 1
 
         group_btn, menu = subgroup_menus[subgroup]
@@ -445,7 +610,7 @@ class TabContents(QWidget):
 
         self.button_widgets[button_name].clicked.connect(menu.close)
       else:
-        grid_layout.addWidget(widget, i // 8, i % 8)
+        grid_layout.addWidget(widget, i // self.button_columns, i % self.button_columns)
         i += 1
 
   def create_on_off_button(self, name, on_name, off_name):
@@ -466,8 +631,10 @@ class TabContents(QWidget):
     group.addButton(off_btn)
     group.setExclusive(True)
 
-    on_btn.setFixedWidth(30)
-    off_btn.setFixedWidth(30)
+    on_btn.setProperty("toggle_choice", True)
+    off_btn.setProperty("toggle_choice", True)
+    on_btn.setFixedWidth(52 if self.mobile_mode else 30)
+    off_btn.setFixedWidth(52 if self.mobile_mode else 30)
     on_btn.setChecked(True)
 
     command_btn.setProperty("command_name", on_name)
@@ -652,6 +819,9 @@ class TabContents(QWidget):
     
     # QMenu 생성
     menu = QMenu(self)
+    if self.mobile_mode:
+      menu.setFont(self.font())
+      menu.setStyleSheet("QMenu::item { padding: 12px 18px; }")
     # 메뉴 항목 추가
     action1 = menu.addAction(f"{button_name} 실행")
 
@@ -692,6 +862,7 @@ class Tab(QWidget):
     self.create_tabs(tab_count, self.tab_container)
 
     # JSON Editor 표시/숨기기
+    self.mobile_mode = False
     self.json_toggle_btn = QPushButton("JSON Editor")
     self.json_toggle_btn.setCheckable(True)
     self.json_toggle_btn.toggled.connect(self.toggle_json_editor)
@@ -705,6 +876,23 @@ class Tab(QWidget):
     self.tab_layout.addWidget(self.tab_container)
     self.setLayout(self.tab_layout)
     self.image_widgets={}
+
+  def set_mobile_mode(self, enabled, columns=4):
+    self.mobile_mode = enabled
+    bar = self.tab_container.tabBar()
+    bar.setStyleSheet(
+      "QTabBar::tab { min-height: 46px; padding: 4px 8px; } "
+      "QTabBar::scroller { width: 64px; }" if enabled else "")
+    bar.setUsesScrollButtons(True)
+    self.tab_container.setIconSize(QSize(34, 20) if enabled else QSize(28, 16))
+    self.tab_container.setCornerWidget(None if enabled else self.json_toggle_btn, Qt.TopRightCorner)
+    self.json_toggle_btn.setVisible(not enabled)
+    self.toggle_json_editor(self.json_toggle_btn.isChecked() and not enabled)
+    font = self.font()
+    font.setPointSize(font.pointSize())
+    for tab in self.tab_contents.values():
+      tab.setFont(font)
+      tab.set_mobile_mode(enabled, columns)
 
   def create_tabs(self, tab_count, tab_container):
     for i in range(1, tab_count + 1):
@@ -805,14 +993,17 @@ class Tab(QWidget):
 
         # 이미지 뷰어
         image_viewer = ImageViewer(image_path)
+        image_viewer.mobile_mode = self.tab_contents[computer_id].mobile_mode
         image_viewer.set_pixmap()
         image_vertical_box.addWidget(image_viewer)
         self.image_widgets[character_name].append(image_viewer)
 
-        self.tab_contents[computer_id].image_main_layout.addLayout(image_vertical_box)
+        tab = self.tab_contents[computer_id]
+        tab.image_main_layout.addLayout(image_vertical_box)
+        tab.image_empty_label.hide()
 
   def toggle_json_editor(self, checked):
     for tab_content in self.tab_contents.values():
-      tab_content.json_editor.setVisible(checked)
+      tab_content.json_editor.setVisible(checked and not self.mobile_mode)
 
 

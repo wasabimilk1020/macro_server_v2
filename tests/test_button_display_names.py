@@ -178,7 +178,7 @@ class ConfiguredDungeonsTest(unittest.TestCase):
   def test_all_eight_pc_configs_and_dropdowns(self):
     groups = {
       "격전의섬": [f"{n}레벨" for n in (40, 50, 55, 60, 70, 78, 80)],
-      "파괴된성채": [f"{n}레벨" for n in (40, 50, 66, 60, 70, 78, 80)],
+      "파괴된성채": [f"{n}레벨" for n in (40, 50, 55, 60, 70, 78, 80)],
       "크루마탑": [f"{n}층" for n in (1, 2, 3, 4, 5, 6)],
       "안타라스": [f"{n}층" for n in (1, 4)],
       "상아탑": [f"{n}층" for n in (1, 2, 3)],

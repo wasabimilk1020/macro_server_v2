@@ -70,11 +70,12 @@ class ExecutionHistory(QWidget):
 
     top = QHBoxLayout()
     top.setSpacing(3)
-    title = QLabel('Account & Log')
-    title.setStyleSheet('font-weight: 600; font-size: 15px')
-    top.addWidget(title)
+    self.title_label = QLabel('Account & Log')
+    self.title_label.setStyleSheet('font-weight: 600; font-size: 15px')
+    top.addWidget(self.title_label)
     top.addSpacing(12)
-    top.addWidget(QLabel('실행일'))
+    self.date_label = QLabel('실행일')
+    top.addWidget(self.date_label)
     top.addWidget(self.date_edit)
     top.addWidget(self.today_btn)
     top.addWidget(self.refresh_btn)
@@ -110,6 +111,19 @@ class ExecutionHistory(QWidget):
     overview_layout.addWidget(QLabel(
       '완료(수동 포함)/대상 · * 기록된 캐릭터 기준 · 더블클릭하면 상세 이력이 열립니다.'
     ))
+    self.mobile_overview_controls = QWidget()
+    controls = QHBoxLayout(self.mobile_overview_controls)
+    controls.setContentsMargins(0, 0, 0, 0)
+    detail = QPushButton("선택 상세 보기")
+    detail.clicked.connect(lambda: self.show_detail(self.table.currentRow(), self.table.currentColumn()))
+    close = QPushButton("닫기")
+    close.clicked.connect(self.overview.reject)
+    for button in (detail, close):
+      button.setMinimumHeight(48)
+      controls.addWidget(button)
+    overview_layout.addWidget(self.mobile_overview_controls)
+    self.mobile_overview_controls.hide()
+    self.mobile_mode = False
     top.setContentsMargins(0, 0, 0, 0)
     self.setLayout(top)
 
@@ -127,8 +141,28 @@ class ExecutionHistory(QWidget):
     self.alert_btn.setText("알림 ON" if enabled else "알림 OFF")
     self.alert_btn.setStyleSheet(utils.toggle_button_style(enabled))
 
+  def set_mobile_mode(self, enabled):
+    self.mobile_mode = enabled
+    for widget in (self.title_label, self.date_label, self.delete_btn):
+      widget.setVisible(not enabled)
+    for widget in (self.date_edit, self.today_btn, self.refresh_btn, self.overview_btn, self.alert_btn):
+      widget.setMinimumHeight(48 if enabled else 0)
+    if enabled:
+      self.desktop_overview_size = self.overview.size()
+    else:
+      self.overview.resize(self.desktop_overview_size)
+    self.info_label.setWordWrap(enabled)
+    self.alert_btn.setFont(self.font())
+    self.alert_btn.setMinimumWidth(120 if enabled else 0)
+    self.overview.setFont(self.font())
+    self.mobile_overview_controls.setVisible(enabled)
+    self.table.verticalHeader().setDefaultSectionSize(44 if enabled else 23)
+    self.table.setColumnWidth(0, 160 if enabled else 95)
+
   def show_overview(self):
     self.overview.setWindowTitle(f'전체 PC 실행 이력 · {self.selected_date()}')
+    if self.mobile_mode:
+      self.overview.resize(int(self.window().width() * 0.94), int(self.window().height() * 0.75))
     self.overview.open()
 
   def change_date(self):
@@ -251,7 +285,7 @@ class ExecutionHistory(QWidget):
       self.table.setUpdatesEnabled(True)
 
   def show_detail(self, row, col):
-    if col == 0:
+    if row < 0 or col <= 0:
       return
     item = self.table.item(row, col)
     if item is None:
@@ -284,6 +318,14 @@ class ExecutionHistory(QWidget):
     layout = QVBoxLayout(dialog)
     layout.addWidget(QLabel('모든 실행 기록 (최신순) 및 오늘 미실행 캐릭터'))
     layout.addWidget(table)
+    if self.mobile_mode:
+      dialog.setFont(self.font())
+      dialog.resize(int(self.window().width() * 0.94), int(self.window().height() * 0.65))
+      table.verticalHeader().setDefaultSectionSize(44)
+      close = QPushButton("닫기")
+      close.setMinimumHeight(48)
+      close.clicked.connect(dialog.reject)
+      layout.addWidget(close)
     dialog.exec_()
 
   def delete_history(self, *args):
