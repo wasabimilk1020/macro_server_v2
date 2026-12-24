@@ -33,6 +33,8 @@ class DetailModel(QAbstractTableModel):
     self.rows = []
 
   def replace(self, rows):
+    if self.rows == rows:
+      return
     self.beginResetModel()
     self.rows = rows
     self.endResetModel()
@@ -48,7 +50,7 @@ class DetailModel(QAbstractTableModel):
       return ('시간', '캐릭터', '루틴', '결과', '메시지')[section]
 
   def data(self, index, role=Qt.DisplayRole):
-    if not index.isValid():
+    if not index.isValid() or role not in (Qt.DisplayRole, Qt.ToolTipRole, Qt.ForegroundRole):
       return None
     _, _, name, button, result, message, stamp = self.rows[index.row()]
     column = index.column()
@@ -66,6 +68,7 @@ class ActivityPanel(QWidget):
     super().__init__(tab)
     self.tab = tab
     self.records = []
+    self.rendered_cells = {}
     self.dungeon_schedule = DUNGEON_DEFAULTS.copy()
     self.day = date.today()
     self.character = None
@@ -187,12 +190,16 @@ class ActivityPanel(QWidget):
     self.render()
 
   def set_records(self, day, records):
+    if self.day == day and self.records == records:
+      return
     self.day = day
     self.records = records
     self.update_tree()
     self.render()
 
   def set_dungeon_schedule(self, selected):
+    if self.dungeon_schedule == selected:
+      return
     self.dungeon_schedule = selected.copy()
     self.update_tree()
     self.render()
@@ -227,10 +234,17 @@ class ActivityPanel(QWidget):
         tree.setColumnWidth(col, max(78, tree.fontMetrics().horizontalAdvance(name) + 24))
         tree.headerItem().setTextAlignment(col, Qt.AlignCenter)
       tab.sync_result_columns()
+    rendered = {}
     with QSignalBlocker(tab.tree_widget):
       for col, button in enumerate(buttons, FIRST_RESULT):
         for name, row in tab.rowId.items():
           record = latest.get((name, button))
+          key = (name, col)
+          cell = (row, button, record)
+          rendered[key] = cell
+          previous = self.rendered_cells.get(key)
+          if previous is not None and previous[0] is row and previous[1:] == cell[1:]:
+            continue
           row.setData(col, Qt.UserRole, (record[0], record[6]) if record else None)
           if record:
             result = record[4]
@@ -243,6 +257,7 @@ class ActivityPanel(QWidget):
             row.setForeground(col, QBrush())
             row.setToolTip(col, '선택한 날짜에 기록 없음')
           row.setTextAlignment(col, Qt.AlignCenter)
+    self.rendered_cells = rendered
 
   def render(self):
     scope = [self.day.isoformat(), self.character or '전체 캐릭터']

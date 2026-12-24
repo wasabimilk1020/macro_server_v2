@@ -4,7 +4,7 @@ from PyQt5.QtWidgets import (
   QMainWindow, QGroupBox, QLineEdit, QGridLayout, QSpinBox, QSizePolicy,
   QInputDialog, QMessageBox, QButtonGroup, QWidgetAction, QScrollArea, QSplitter, QBoxLayout, QDialog, QLayout
 )
-from PyQt5.QtCore import QSize, Qt, QVariantAnimation, QSignalBlocker, pyqtSignal
+from PyQt5.QtCore import QAbstractAnimation, QEvent, QSize, Qt, QVariantAnimation, QSignalBlocker, pyqtSignal
 from PyQt5.QtGui import QFont, QBrush, QPainter, QPen, QColor, QPixmap, QIcon, QMovie, QStandardItemModel
 from activity import ActivityPanel
 from shared import MAX_STATUS_MINUTES, STATUS_MINUTES
@@ -105,6 +105,7 @@ class TabContents(QWidget):
     self.tree_widget = AccountTree()
     self.tree_widget.setHeaderLabels(["", "캐릭터", "최근 시각", "현재 상태"])
     self.tree_widget.setAlternatingRowColors(True)
+    self.tree_widget.setUniformRowHeights(True)
     self.tree_widget.setMinimumHeight(108)
     self.tree_widget.setRootIsDecorated(False)
     self.tree_widget.setItemsExpandable(False)
@@ -321,6 +322,7 @@ class TabContents(QWidget):
     self.button_group_widgets={}  # 버튼 이름 -> 하위 그룹 버튼
     self.bundle_widgets = {}
     self.animations = {}  #애니메이션 객체를 위한 딕트
+    self.tab_icon_state = None
     
     self.run_btn = QPushButton("OFF")
     self.update_status_button_color()
@@ -428,9 +430,14 @@ class TabContents(QWidget):
       animation = self.animations.get("status_check_button")
       if animation is not None:
         color = animation.currentValue()
-    self.run_btn.setStyleSheet(utils.toggle_button_style(
+    self.set_button_style(self.run_btn, utils.toggle_button_style(
       bool(self.status_message), color.name() if color is not None else None
     ))
+
+  @staticmethod
+  def set_button_style(button, style):
+    if button.styleSheet() != style:
+      button.setStyleSheet(style)
 
   def update_tab_status(self):
     index = self.tab_container.indexOf(self)
@@ -438,33 +445,22 @@ class TabContents(QWidget):
       return
     error = bool(self.active_errors)
     checking = bool(self.status_message)
-    # 상태 확인과 접속은 아이콘, 오류는 탭 글자색으로 표시한다.
-    pixmap = QPixmap(56, 32)
-    pixmap.setDevicePixelRatio(2)
-    pixmap.fill(Qt.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.Antialiasing)
-    muted = QColor('#98a2af')
-    green = QColor('#158457')
-    red = QColor('#cb3b39')
-    painter.setPen(QPen(green if checking else muted, 2))
-    if checking:
-      painter.drawLine(1, 8, 5, 12)
-      painter.drawLine(5, 12, 12, 4)
-    else:
-      painter.drawLine(2, 8, 11, 8)
-    painter.setPen(Qt.NoPen)
-    painter.setBrush(green if self.is_online else red)
-    painter.drawEllipse(15, 3, 10, 10)
-    painter.end()
-    self.tab_container.setTabIcon(index, QIcon(pixmap))
+    # 접속/상태 확인이 바뀔 때만 아이콘을 갱신한다.
     bar = self.tab_container.tabBar()
-    bar.setTabTextColor(index, red if error else bar.palette().windowText().color())
-    self.tab_container.setTabToolTip(index, ' · '.join([
+    icon_state = (checking, self.is_online)
+    if self.tab_icon_state != icon_state:
+      self.tab_container.setTabIcon(index, bar.status_icon(*icon_state))
+      self.tab_icon_state = icon_state
+    color = QColor('#cb3b39') if error else bar.palette().windowText().color()
+    if bar.tabTextColor(index) != color:
+      bar.setTabTextColor(index, color)
+    tooltip = ' · '.join([
       '상태 확인 ON' if checking else '상태 확인 OFF',
       '접속 중' if self.is_online else '미접속',
       '오류 있음' if error else '오류 없음'
-    ]))
+    ])
+    if self.tab_container.tabToolTip(index) != tooltip:
+      self.tab_container.setTabToolTip(index, tooltip)
 
   def load_buttons(self): #json으로 저장 되어 있는 버튼 로드.
     try:
@@ -526,7 +522,7 @@ class TabContents(QWidget):
       running = [command for command in commands if command in self.animations]
       button.setEnabled(not running)
       button.setText(f"{name} ({len(running)})" if running else name)
-      button.setStyleSheet("background-color: #c9ace6; color: black;" if running else "")
+      self.set_button_style(button, "background-color: #c9ace6; color: black;" if running else "")
       tooltip = " → ".join(commands)
       if running:
         tooltip += "\n실행 중: " + ", ".join(running)
@@ -731,18 +727,44 @@ class TabContents(QWidget):
          startValue=QColor(255, 255, 255),  # 흰색 (원래 상태)
         endValue=QColor(128, 0, 128),  # 보라색
      )
-    animation.setDuration(2000)  # 1초 동안 실행
-    if button is self.run_btn:
-      # 상태 확인은 실행 중에도 ON/OFF 배경색을 유지하고 테두리만 애니메이션한다.
-      animation.valueChanged.connect(self.update_status_button_color)
-    else:
-      animation.valueChanged.connect(lambda color: button.setStyleSheet(f"background-color: {color.name()};"))
-    animation.setLoopCount(-1)  # 무한 반복
+    animation.setDuration(2000)
+    animation.setLoopCount(-1)
+    last_frame = None
+
+    def update_color(color):
+      nonlocal last_frame
+      # 색상 변화는 유지하되 매 프레임마다 스타일을 재계산하지 않는다.
+      frame = animation.currentLoopTime() // 80
+      if frame == last_frame:
+        return
+      last_frame = frame
+      if button is self.run_btn:
+        self.update_status_button_color(color)
+      else:
+        self.set_button_style(button, f"background-color: {color.name()};")
+
+    animation.valueChanged.connect(update_color)
+    self.animations[button_name] = animation
+    button.installEventFilter(self)
     animation.start()
-   
-    self.animations[button_name] = animation # 애니메이션 저장
+    update_color(animation.currentValue())
+    if not button.isVisible():
+      animation.pause()
+
     self.update_subgroup_status(button_name)
     self.update_bundle_status()
+
+  def eventFilter(self, watched, event):
+    # 숨겨진 PC 탭과 닫힌 하위 메뉴의 버튼은 실행 상태만 보존한다.
+    if event.type() in (QEvent.Show, QEvent.Hide):
+      for name, animation in self.animations.items():
+        if self.get_button_widget(name) is not watched:
+          continue
+        if event.type() == QEvent.Hide and animation.state() == QAbstractAnimation.Running:
+          animation.pause()
+        elif event.type() == QEvent.Show and animation.state() == QAbstractAnimation.Paused:
+          animation.resume()
+    return super().eventFilter(watched, event)
 
   def update_subgroup_status(self, button_name):
     group_btn = self.button_group_widgets.get(button_name)
@@ -756,11 +778,11 @@ class TabContents(QWidget):
     subgroup = group_btn.property("subgroup_name")
     if running:
       group_btn.setText(f"{subgroup} ({len(running)})")
-      group_btn.setStyleSheet("background-color: #c9ace6; color: black;")
+      self.set_button_style(group_btn, "background-color: #c9ace6; color: black;")
       group_btn.setToolTip("실행 중: " + ", ".join(running))
     else:
       group_btn.setText(subgroup)
-      group_btn.setStyleSheet("")
+      self.set_button_style(group_btn, "")
       group_btn.setToolTip("")
 
   def stop_animation(self,btn_name):
@@ -771,10 +793,12 @@ class TabContents(QWidget):
 
     button = self.get_button_widget(btn_name)
     if button is not None:
+      if not any(self.get_button_widget(name) is button for name in self.animations):
+        button.removeEventFilter(self)
       if button is self.run_btn:
         self.update_status_button_color()
       else:
-        button.setStyleSheet("background-color: none;")
+        self.set_button_style(button, "background-color: none;")
       button.setEnabled(True)
     self.update_subgroup_status(btn_name)
     self.update_bundle_status()
@@ -783,21 +807,30 @@ class TabContents(QWidget):
     for btn_name in list(self.animations):
       self.stop_animation(btn_name)
 
+  def update_error_row(self, row, errors, previous):
+    old_messages = {r[5] or "미해결 오류" for r in previous}
+    if not row.text(3) or row.text(3).removeprefix("루틴 실행 오류: ") in old_messages:
+      row.setText(3, (errors[0][5] or "미해결 오류") if errors else "")
+      row.setText(2, errors[0][6][:16] if errors else "")
+    foreground = QBrush(QColor("#cb3b39")) if errors else QBrush()
+    if row.foreground(3) != foreground:
+      row.setForeground(3, foreground)
+    tips = []
+    for r in errors:
+      routine = "Status Check" if r[3] == STATUS_BUTTON else r[3]
+      tips.append(f"{routine} · {r[5]}")
+    row.setToolTip(3, "\n".join(tips) or row.text(3))
+
   def show_errors(self, records):
-    previous = self.active_errors
+    previous = {}
+    for record in self.active_errors:
+      previous.setdefault(record[2], []).append(record)
+    current = {}
+    for record in records:
+      current.setdefault(record[2], []).append(record)
     self.active_errors = records
     for name, row in self.rowId.items():
-      errors = [r for r in records if r[2] == name]
-      old_messages = {r[5] or "미해결 오류" for r in previous if r[2] == name}
-      if not row.text(3) or row.text(3).removeprefix("루틴 실행 오류: ") in old_messages:
-        row.setText(3, (errors[0][5] or "미해결 오류") if errors else "")
-        row.setText(2, errors[0][6][:16] if errors else "")
-      row.setForeground(3, QBrush(QColor("#cb3b39")) if errors else QBrush())
-      tips = []
-      for r in errors:
-        routine = "Status Check" if r[3] == STATUS_BUTTON else r[3]
-        tips.append(f"{routine} · {r[5]}")
-      row.setToolTip(3, "\n".join(tips) or row.text(3))
+      self.update_error_row(row, current.get(name, ()), previous.get(name, ()))
     self.update_tab_status()
 
   def reset_status_and_log(self):
@@ -840,6 +873,7 @@ class TabContents(QWidget):
 
     # 메뉴 실행
     action = menu.exec_(global_position)
+    menu.deleteLater()
 
     # 선택된 항목 확인
     if action == action1:
@@ -862,6 +896,32 @@ class PcTabBar(QTabBar):
     super().__init__(parent)
     self.mobile_mode = False
     self.desktop_elide_mode = self.elideMode()
+    self.status_icons = {}
+    self.tab_width_key = None
+
+  def status_icon(self, checking, online):
+    key = (checking, online)
+    if key not in self.status_icons:
+      pixmap = QPixmap(56, 32)
+      pixmap.setDevicePixelRatio(2)
+      pixmap.fill(Qt.transparent)
+      painter = QPainter(pixmap)
+      painter.setRenderHint(QPainter.Antialiasing)
+      muted = QColor('#98a2af')
+      green = QColor('#158457')
+      red = QColor('#cb3b39')
+      painter.setPen(QPen(green if checking else muted, 2))
+      if checking:
+        painter.drawLine(1, 8, 5, 12)
+        painter.drawLine(5, 12, 12, 4)
+      else:
+        painter.drawLine(2, 8, 11, 8)
+      painter.setPen(Qt.NoPen)
+      painter.setBrush(green if online else red)
+      painter.drawEllipse(15, 3, 10, 10)
+      painter.end()
+      self.status_icons[key] = QIcon(pixmap)
+    return self.status_icons[key]
 
   def set_mobile_mode(self, enabled, font):
     self.mobile_mode = enabled
@@ -878,10 +938,14 @@ class PcTabBar(QTabBar):
 
   def mobile_tab_width(self):
     # 모든 PC의 탭을 동일한 너비로 유지하고, 좁은 화면에서는 스크롤한다.
-    text_width = max(self.fontMetrics().horizontalAdvance(self.tabText(i))
-                     for i in range(self.count()))
+    labels = tuple(self.tabText(i) for i in range(self.count()))
+    key = (self.font().key(), labels)
+    if key != self.tab_width_key:
+      metrics = self.fontMetrics()
+      self.tab_text_width = max(metrics.horizontalAdvance(label) for label in labels)
+      self.tab_width_key = key
     available = self.parentWidget().width() - 4
-    return max(120, text_width + self.iconSize().width() + 16,
+    return max(120, self.tab_text_width + self.iconSize().width() + 16,
                available // self.count())
 
   def sizeHint(self):
@@ -973,7 +1037,8 @@ class Tab(QWidget):
       return
     row.setText(2, time)
     row.setText(3, log)
-    tab.show_errors(tab.active_errors)
+    errors = [r for r in tab.active_errors if r[2] == name]
+    tab.update_error_row(row, errors, errors)
 
   def set_account(self, PC_id, character_list, selected=None):
     tab = self.tab_contents[PC_id]

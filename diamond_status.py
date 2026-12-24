@@ -49,6 +49,9 @@ class DiamondStatus(QWidget):
     font.setPointSize(11)
     self.setFont(font)
     self.pc_ids = list(pc_ids)
+    self.rendered_mode = None
+    self.rendered_headers = []
+    self.rendered_rows = []
 
     self.view_combo = QComboBox()
     self.view_combo.addItems(['PC별 현황', '서버별 현황', 'PC × 서버', '캐릭터별 현황'])
@@ -100,7 +103,6 @@ class DiamondStatus(QWidget):
     selected = self.selected_character()
     self.server_btn.setVisible(mode == 3)
 
-    self.table.clearContents()
     if mode == 3:
       headers = ['PC', '캐릭터', '서버', '다이아', '갱신 시간']
       rows = [(pc, name, server or '미지정', format_diamond(diamond),
@@ -109,28 +111,47 @@ class DiamondStatus(QWidget):
       headers, raw_rows = summary_rows(records, self.pc_ids, mode)
       rows = [(r[0],) + tuple(format_diamond(v) for v in r[1:]) for r in raw_rows]
 
-    self.table.setColumnCount(len(headers))
-    self.table.setHorizontalHeaderLabels(headers)
-    self.table.setRowCount(len(rows))
-    if mode in (0, 1):
-      self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-    else:
-      self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-
-    for row_idx, row in enumerate(rows):
-      for col, value in enumerate(row):
-        item = QTableWidgetItem(str(value))
-        if (mode != 3 and col > 0) or (mode == 3 and col == 3):
-          item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        if mode == 3 and col == 0:
-          item.setData(Qt.UserRole, (row[0], row[1]))
-        if mode == 2 and row[0] == '합계':
-          font = item.font()
-          font.setBold(True)
-          item.setFont(font)
-        self.table.setItem(row_idx, col, item)
-      if mode == 3 and selected == (row[0], row[1]):
-        self.table.setCurrentCell(row_idx, 0)
+    mode_changed = mode != self.rendered_mode
+    if mode_changed or headers != self.rendered_headers or rows != self.rendered_rows:
+      self.table.setUpdatesEnabled(False)
+      try:
+        if mode_changed or headers != self.rendered_headers:
+          self.table.clearContents()
+          self.table.setColumnCount(len(headers))
+          self.table.setHorizontalHeaderLabels(headers)
+        if mode_changed:
+          resize_mode = QHeaderView.Stretch if mode in (0, 1) else QHeaderView.ResizeToContents
+          self.table.horizontalHeader().setSectionResizeMode(resize_mode)
+        self.table.setRowCount(len(rows))
+        selected_row = -1
+        for row_idx, row in enumerate(rows):
+          previous = None
+          if not mode_changed and headers == self.rendered_headers and row_idx < len(self.rendered_rows):
+            previous = self.rendered_rows[row_idx]
+          for col, value in enumerate(row):
+            if previous is not None and previous[col] == value:
+              # 캐릭터 키와 합계 행 스타일도 동일할 때만 재사용한다.
+              if (mode != 3 or col != 0 or previous[:2] == row[:2]) and (mode != 2 or previous[0] == row[0]):
+                continue
+            item = QTableWidgetItem(str(value))
+            if (mode != 3 and col > 0) or (mode == 3 and col == 3):
+              item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            if mode == 3 and col == 0:
+              item.setData(Qt.UserRole, (row[0], row[1]))
+            if mode == 2 and row[0] == '합계':
+              font = item.font()
+              font.setBold(True)
+              item.setFont(font)
+            self.table.setItem(row_idx, col, item)
+          if mode == 3 and selected == (row[0], row[1]):
+            selected_row = row_idx
+        if mode == 3:
+          self.table.setCurrentCell(selected_row, 0 if selected_row >= 0 else -1)
+      finally:
+        self.table.setUpdatesEnabled(True)
+      self.rendered_mode = mode
+      self.rendered_headers = headers
+      self.rendered_rows = rows
 
     measured = sum(r[3] is not None for r in records)
     unassigned = sum(not r[2] for r in records)

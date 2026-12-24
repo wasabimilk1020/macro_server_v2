@@ -54,6 +54,8 @@ class ExecutionHistory(QWidget):
     self.pc_ids = list(tab_contents)
     self.today = date.today()
     self.day_records = {}
+    self.overview_buttons = []
+    self.overview_cells = {}
 
     self.date_edit = QDateEdit(QDate.currentDate())
     self.date_edit.setDisplayFormat('yyyy-MM-dd')
@@ -140,7 +142,9 @@ class ExecutionHistory(QWidget):
   def show_alerts(self, enabled):
     self.alert_btn.setChecked(enabled)
     self.alert_btn.setText("알림 ON" if enabled else "알림 OFF")
-    self.alert_btn.setStyleSheet(utils.toggle_button_style(enabled))
+    style = utils.toggle_button_style(enabled)
+    if self.alert_btn.styleSheet() != style:
+      self.alert_btn.setStyleSheet(style)
 
   def set_mobile_mode(self, enabled):
     self.mobile_mode = enabled
@@ -249,45 +253,64 @@ class ExecutionHistory(QWidget):
       if button not in buttons:
         buttons.append(button)
 
-    self.table.setUpdatesEnabled(False)
-    try:
-      self.table.clearContents()
-      self.table.setRowCount(len(buttons))
-      for row, button in enumerate(buttons):
-        item = QTableWidgetItem(button)
-        item.setToolTip(button)
-        self.table.setItem(row, 0, item)
-        for col, pc in enumerate(self.pc_ids, 1):
-          rows = self.day_records.get((pc, button), [])
-          roster = self.tab_contents[pc].character_list if day == self.today else None
-          roster = set(str(name) for name in roster) if roster is not None else None
-          success, total, failure, skipped, pending, state = summarize(rows, roster)
-          if not rows and button not in configured[pc]:
-            text = ''
-          elif not rows:
-            text = '-'
-          elif roster is None:
-            text = '{}/{}*'.format(success, total)
-          else:
-            text = '{}/{}'.format(success, total)
+    rosters = {}
+    for pc in self.pc_ids:
+      roster = self.tab_contents[pc].character_list if day == self.today else None
+      rosters[pc] = set(str(name) for name in roster) if roster is not None else None
+
+    cells = {}
+    changed = []
+    for row, button in enumerate(buttons):
+      if row >= len(self.overview_buttons) or button != self.overview_buttons[row]:
+        changed.append((row, 0, button, button, None, None))
+      for col, pc in enumerate(self.pc_ids, 1):
+        rows = self.day_records.get((pc, button), [])
+        roster = rosters[pc]
+        success, total, failure, skipped, pending, state = summarize(rows, roster)
+        if not rows and button not in configured[pc]:
+          text = ''
+        elif not rows:
+          text = '-'
+        elif roster is None:
+          text = '{}/{}*'.format(success, total)
+        else:
+          text = '{}/{}'.format(success, total)
+        manual = sum(r[4] == 'MANUAL' for r in latest_by_character(rows).values())
+        tooltip = '자동 {} / 수동 {} / 실패 {} / 건너뜀 {} / 미실행 {}\n{}'.format(
+          success - manual, manual, failure, skipped, pending,
+          '전체 캐릭터 기준' if roster is not None else '기록된 캐릭터만 집계 (*: 전체 대상 미확인)'
+        )
+        key = (row, col)
+        cell = (text, tooltip, (pc, button), state if rows else None)
+        cells[key] = cell
+        if self.overview_cells.get(key) != cell:
+          changed.append((row, col, *cell))
+
+    if changed or buttons != self.overview_buttons:
+      self.table.setUpdatesEnabled(False)
+      try:
+        if buttons != self.overview_buttons:
+          self.table.clearSelection()
+          self.table.setCurrentCell(-1, -1)
+          self.table.setRowCount(len(buttons))
+        colors = {'success': ('#dcefdc', '#18572a'),
+                  'failure': ('#f9dddd', '#922b2b'),
+                  'partial': ('#fff0c9', '#76520d')}
+        for row, col, text, tooltip, key, state in changed:
           item = QTableWidgetItem(text)
-          item.setTextAlignment(Qt.AlignCenter)
-          item.setData(Qt.UserRole, (pc, button))
-          if rows:
-            colors = {'success': ('#dcefdc', '#18572a'),
-                      'failure': ('#f9dddd', '#922b2b'),
-                      'partial': ('#fff0c9', '#76520d')}
+          item.setToolTip(tooltip)
+          if col:
+            item.setTextAlignment(Qt.AlignCenter)
+            item.setData(Qt.UserRole, key)
+          if state:
             bg, fg = colors[state]
             item.setBackground(QColor(bg))
             item.setForeground(QColor(fg))
-          manual = sum(r[4] == 'MANUAL' for r in latest_by_character(rows).values())
-          item.setToolTip('자동 {} / 수동 {} / 실패 {} / 건너뜀 {} / 미실행 {}\n{}'.format(
-            success - manual, manual, failure, skipped, pending,
-            '전체 캐릭터 기준' if roster is not None else '기록된 캐릭터만 집계 (*: 전체 대상 미확인)'
-          ))
           self.table.setItem(row, col, item)
-    finally:
-      self.table.setUpdatesEnabled(True)
+      finally:
+        self.table.setUpdatesEnabled(True)
+    self.overview_buttons = buttons
+    self.overview_cells = cells
 
   def show_detail(self, row, col):
     if row < 0 or col <= 0:
