@@ -155,6 +155,7 @@ class TabContents(QWidget):
     self.animations = {}  #애니메이션 객체를 위한 딕트
     
     self.run_btn = QPushButton("OFF")
+    self.update_status_button_color()
     self.status_check_label = QLabel("Status Check:")
     self.run_btn.setContextMenuPolicy(Qt.CustomContextMenu) # 컨텍스트 메뉴 활성화 (우클릭 이벤트)
     self.run_btn.customContextMenuRequested.connect(self.show_context_menu)
@@ -247,7 +248,17 @@ class TabContents(QWidget):
     with QSignalBlocker(self.run_btn):
       self.run_btn.setChecked(checked)
     self.run_btn.setText("ON" if checked else "OFF")
+    self.update_status_button_color()
     self.update_tab_status()
+
+  def update_status_button_color(self, color=None):
+    if color is None:
+      animation = self.animations.get("status_check_button")
+      if animation is not None:
+        color = animation.currentValue()
+    self.run_btn.setStyleSheet(utils.toggle_button_style(
+      bool(self.status_message), color.name() if color is not None else None
+    ))
 
   def update_tab_status(self):
     index = self.tab_container.indexOf(self)
@@ -544,7 +555,11 @@ class TabContents(QWidget):
         endValue=QColor(128, 0, 128),  # 보라색
      )
     animation.setDuration(2000)  # 1초 동안 실행
-    animation.valueChanged.connect(lambda color: button.setStyleSheet(f"background-color: {color.name()};")) 
+    if button is self.run_btn:
+      # 상태 확인은 실행 중에도 ON/OFF 배경색을 유지하고 테두리만 애니메이션한다.
+      animation.valueChanged.connect(self.update_status_button_color)
+    else:
+      animation.valueChanged.connect(lambda color: button.setStyleSheet(f"background-color: {color.name()};"))
     animation.setLoopCount(-1)  # 무한 반복
     animation.start()
    
@@ -579,7 +594,10 @@ class TabContents(QWidget):
 
     button = self.get_button_widget(btn_name)
     if button is not None:
-      button.setStyleSheet("background-color: none;")
+      if button is self.run_btn:
+        self.update_status_button_color()
+      else:
+        button.setStyleSheet("background-color: none;")
       button.setEnabled(True)
     self.update_subgroup_status(btn_name)
     self.update_bundle_status()

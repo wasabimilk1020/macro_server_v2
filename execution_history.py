@@ -125,6 +125,7 @@ class ExecutionHistory(QWidget):
   def show_alerts(self, enabled):
     self.alert_btn.setChecked(enabled)
     self.alert_btn.setText("알림 ON" if enabled else "알림 OFF")
+    self.alert_btn.setStyleSheet(utils.toggle_button_style(enabled))
 
   def show_overview(self):
     self.overview.setWindowTitle(f'전체 PC 실행 이력 · {self.selected_date()}')

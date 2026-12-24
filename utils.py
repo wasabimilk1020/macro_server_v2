@@ -117,6 +117,15 @@ def load_button_json(json_file):
   return normalize_button_data(load_json(json_file))
 
 
+def toggle_button_style(enabled, border=None):
+  color = "#278447" if enabled else "#c43d3d"
+  return (
+    f"QPushButton {{ background-color: {color}; color: white; "
+    f"border: 2px solid {border or color}; border-radius: 3px; padding: 0 6px; }} "
+    "QPushButton:pressed { border-color: #303030; }"
+  )
+
+
 # 로그 설정 (프로그램 시작 시 한 번만 실행)
 logging.basicConfig(
   filename="server.log",
