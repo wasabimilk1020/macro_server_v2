@@ -129,6 +129,83 @@ class MobileModeTest(unittest.TestCase):
     self.server.set_selection.assert_not_called()
     tab.stop_all_animations()
 
+  def test_pc_tabs_keep_equal_width_after_routine_status_updates(self):
+    window = self.window
+    container = self.tabs.tab_container
+    bar = container.tabBar()
+    old_font = bar.font().pointSize()
+    old_elide = bar.elideMode()
+    old_rects = [bar.tabRect(i) for i in range(bar.count())]
+
+    self.enter_mobile()
+    # Offscreen 화면 크기 대신 실제 모바일 모드가 사용되는 세로 해상도를 적용한다.
+    window.showNormal()
+    window.resize(1080, 1920)
+    self.app.processEvents()
+
+    def assert_wide_tabs():
+      rects = [bar.tabRect(i) for i in range(bar.count())]
+      self.assertEqual(bar.font().pointSize(), 20)
+      self.assertEqual(bar.elideMode(), Qt.ElideNone)
+      self.assertEqual(len(rects), 8)
+      self.assertEqual(len({rect.width() for rect in rects}), 1)
+      self.assertGreaterEqual(rects[0].width(), 120)
+      self.assertGreaterEqual(rects[0].height(), 60)
+      self.assertEqual(rects[0].left(), 0)
+      self.assertLess(rects[-1].right(), bar.width())
+      self.assertLessEqual(container.width() - bar.width(), bar.count() + 4)
+      for i, rect in enumerate(rects):
+        self.assertGreaterEqual(rect.width(), bar.fontMetrics().horizontalAdvance(
+          bar.tabText(i)) + bar.iconSize().width() + 16)
+      return rects
+
+    wide_rects = assert_wide_tabs()
+    for pc, tab in self.tabs.tab_contents.items():
+      self.tabs.set_account(pc, {"A": 1})
+      self.bridge.notify("client_status", "ON", pc)
+      tab.show_status_schedule("12:00", "status_check_button")
+      self.bridge.notify("command_sent", "사냥", pc)
+      self.tabs.addLog("사냥 시작", "A", "12:01", 1, pc)
+      self.app.processEvents()
+      self.assertEqual(assert_wide_tabs(), wide_rects)
+      error = (1, pc, "A", "사냥", "ROUTINE_FAILED", "실패", f"{self.day} 12:02:00")
+      tab.show_errors([error])
+      self.app.processEvents()
+      i = container.indexOf(tab)
+      self.assertEqual(bar.tabTextColor(i), QColor("#cb3b39"))
+      self.assertIn("오류 있음", bar.tabToolTip(i))
+      self.assertEqual(assert_wide_tabs(), wide_rects)
+      self.bridge.notify("task_finished", "사냥", pc)
+      tab.show_errors([])
+      self.app.processEvents()
+      self.assertIn("오류 없음", bar.tabToolTip(i))
+      self.assertEqual(assert_wide_tabs(), wide_rects)
+      tab.stop_all_animations()
+
+    # 좁은 화면에서는 탭을 더 작게 압축하지 않고 스크롤로 마지막 PC에 접근한다.
+    window.resize(720, 1280)
+    self.app.processEvents()
+    container.setCurrentIndex(7)
+    self.app.processEvents()
+    self.assertLess(bar.tabRect(0).left(), 0)
+    self.assertLess(bar.tabRect(7).right(), bar.width())
+    self.assertTrue(all(bar.tabRect(i).width() >= 120 for i in range(bar.count())))
+    self.tabs.client_status_label("OFF", "PC08")
+    self.app.processEvents()
+    self.assertEqual(container.currentIndex(), 7)
+    self.assertTrue(all(bar.tabRect(i).width() >= 120 for i in range(bar.count())))
+
+    window.resize(1080, 1920)
+    self.app.processEvents()
+    self.assertEqual(assert_wide_tabs(), wide_rects)
+    self.assertEqual(container.currentIndex(), 7)
+
+    window.set_mobile_mode(False)
+    self.app.processEvents()
+    self.assertEqual(bar.font().pointSize(), old_font)
+    self.assertEqual(bar.elideMode(), old_elide)
+    self.assertEqual([bar.tabRect(i) for i in range(bar.count())], old_rects)
+
   def test_results_remain_accessible_and_new_columns_follow_mobile_visibility(self):
     self.enter_mobile(720)
     self.assertEqual(self.tab.button_columns, 3)

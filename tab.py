@@ -5,7 +5,7 @@ from PyQt5.QtWidgets import (
   QInputDialog, QMessageBox, QButtonGroup, QWidgetAction, QScrollArea, QSplitter, QBoxLayout, QDialog, QLayout
 )
 from PyQt5.QtCore import QSize, Qt, QVariantAnimation, QSignalBlocker, pyqtSignal
-from PyQt5.QtGui import QBrush, QPainter, QPen, QColor, QPixmap, QIcon, QMovie, QStandardItemModel
+from PyQt5.QtGui import QFont, QBrush, QPainter, QPen, QColor, QPixmap, QIcon, QMovie, QStandardItemModel
 from activity import ActivityPanel
 from shared import MAX_STATUS_MINUTES, STATUS_MINUTES
 from storage import STATUS_BUTTON
@@ -855,10 +855,56 @@ class TabContents(QWidget):
         elif button_name not in self.tab_contents[computer_id].bundle_widgets:
           self.tab_contents[computer_id].send_command_to_client(button_name, "all_pcs")
 
+class PcTabBar(QTabBar):
+  def __init__(self, parent=None):
+    super().__init__(parent)
+    self.mobile_mode = False
+    self.desktop_elide_mode = self.elideMode()
+
+  def set_mobile_mode(self, enabled, font):
+    self.mobile_mode = enabled
+    font = QFont(font)
+    if enabled:
+      self.desktop_elide_mode = self.elideMode()
+      font.setPointSize(20)
+    self.setFont(font)
+    self.setStyleSheet(
+      "QTabBar::tab { min-height: 60px; padding: 4px 2px; } "
+      "QTabBar::scroller { width: 64px; }" if enabled else "")
+    self.setElideMode(Qt.ElideNone if enabled else self.desktop_elide_mode)
+    self.updateGeometry()
+
+  def mobile_tab_width(self):
+    # 모든 PC의 탭을 동일한 너비로 유지하고, 좁은 화면에서는 스크롤한다.
+    text_width = max(self.fontMetrics().horizontalAdvance(self.tabText(i))
+                     for i in range(self.count()))
+    available = self.parentWidget().width() - 4
+    return max(120, text_width + self.iconSize().width() + 16,
+               available // self.count())
+
+  def sizeHint(self):
+    size = super().sizeHint()
+    if self.mobile_mode and self.count():
+      size.setWidth(self.mobile_tab_width() * self.count())
+    return size
+
+  def tabSizeHint(self, index):
+    size = super().tabSizeHint(index)
+    if self.mobile_mode and self.count():
+      size.setWidth(self.mobile_tab_width())
+    return size
+
+  def minimumTabSizeHint(self, index):
+    if self.mobile_mode:
+      return self.tabSizeHint(index)
+    return super().minimumTabSizeHint(index)
+
+
 class Tab(QWidget): 
   def __init__(self, tab_count):
     super().__init__()
     self.tab_container = QTabWidget()
+    self.tab_container.setTabBar(PcTabBar(self.tab_container))
     self.tab_container.setIconSize(QSize(28, 16))
     self.tab_layout = QVBoxLayout()
     self.tab_layout.setContentsMargins(0, 0, 0, 0)
@@ -888,9 +934,6 @@ class Tab(QWidget):
   def set_mobile_mode(self, enabled, columns=4):
     self.mobile_mode = enabled
     bar = self.tab_container.tabBar()
-    bar.setStyleSheet(
-      "QTabBar::tab { font-size: 20pt; min-height: 60px; padding: 4px 2px; } "
-      "QTabBar::scroller { width: 64px; }" if enabled else "")
     bar.setUsesScrollButtons(True)
     self.tab_container.setIconSize(QSize(28, 20) if enabled else QSize(28, 16))
     self.tab_container.setCornerWidget(None if enabled else self.json_toggle_btn, Qt.TopRightCorner)
@@ -898,6 +941,7 @@ class Tab(QWidget):
     self.toggle_json_editor(self.json_toggle_btn.isChecked() and not enabled)
     font = self.font()
     self.tab_container.setFont(font)
+    bar.set_mobile_mode(enabled, font)
     for tab in self.tab_contents.values():
       tab.setFont(font)
       tab.set_mobile_mode(enabled, columns)
