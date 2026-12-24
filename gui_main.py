@@ -6,6 +6,7 @@ from PyQt5.QtWidgets import (
 
 from diamond_status import DiamondStatus
 from execution_history import ExecutionHistory
+from mobile_input import MobileLongPress
 from schedule_table import ScheduleTable
 from shared import PC_COUNT
 from tab import Tab
@@ -17,6 +18,7 @@ class MainWindow(QMainWindow):
     self.setWindowTitle("Lineage2M")
     self.setGeometry(1920, 880, 1080, 1000)
     self.mobile_mode = False
+    self.long_press = MobileLongPress(self)
 
     self.tab = Tab(tab_count=PC_COUNT)
     self.execution_history = ExecutionHistory(self.tab.tab_contents)
@@ -74,6 +76,7 @@ class MainWindow(QMainWindow):
     if self.mobile_mode == enabled:
       return
     self.mobile_mode = enabled
+    self.long_press.set_enabled(enabled)
     if enabled:
       self.desktop_geometry = self.saveGeometry()
       self.desktop_font = self.font()

@@ -3,12 +3,13 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QColor, QPixmap
+from PyQt5.QtCore import QEvent, QPoint, QPointF, QTimer, Qt
+from PyQt5.QtGui import QColor, QContextMenuEvent, QMouseEvent, QPixmap
+from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
 from gui_client import GuiClient
@@ -51,6 +52,155 @@ class MobileModeTest(unittest.TestCase):
       self.window.set_mobile_mode(True)
     self.app.processEvents()
     self.assertTrue(self.window.isFullScreen())
+
+  def touch(self, widget, pos=None, hold=0):
+    pos = widget.rect().center() if pos is None else pos
+    QTest.mousePress(widget, Qt.LeftButton, pos=pos)
+    if hold:
+      QTest.qWait(hold)
+    QTest.mouseRelease(widget, Qt.LeftButton, pos=pos)
+
+  def prepare_touch(self):
+    self.enter_mobile()
+    self.window.showNormal()
+    self.window.resize(1080, 1920)
+    self.app.processEvents()
+    self.addCleanup(self.window.long_press.set_enabled, False)
+
+  def test_long_press_dismissal_and_short_tap(self):
+    self.prepare_touch()
+    button = self.tab.button_widgets["우편"]
+    self.tab.button_scroll.ensureWidgetVisible(button)
+    self.app.processEvents()
+    self.touch(button)
+    self.server.send_command.assert_called_once_with("PC01", "우편", "button")
+    self.server.reset_mock()
+
+    # 실제 메뉴를 열고 아무 항목도 선택하지 않은 상태로 닫는다.
+    labels = []
+    def dismiss():
+      popup = self.app.activePopupWidget()
+      if popup is not None:
+        labels.extend(a.text() for a in popup.actions())
+        popup.close()
+
+    QTest.mousePress(button, Qt.LeftButton)
+    QTest.qWait(self.window.long_press.HOLD_MS + 30)
+    self.server.send_command.assert_not_called()
+    QTimer.singleShot(40, dismiss)
+    QTest.mouseRelease(button, Qt.LeftButton)
+    self.assertIn("우편 실행", labels)
+    self.server.send_command.assert_not_called()
+    self.assertFalse(button.isDown())
+    self.touch(button)
+    self.server.send_command.assert_called_once_with("PC01", "우편", "button")
+
+  def test_long_press_uses_existing_menus_for_commands_and_account(self):
+    self.prepare_touch()
+    self.window.long_press.HOLD_MS = 50
+    def choose(menu, point):
+      return menu.actions()[0]
+
+    for button, name in ((self.tab.button_widgets["우편"], "우편"),
+                         (self.tab.bundle_widgets["모닝"], "모닝"),
+                         (self.tab.button_widgets["힐ON"], "힐ON")):
+      with self.subTest(name=name), patch("tab.QMenu.exec_", choose):
+        self.server.reset_mock()
+        self.tab.button_scroll.ensureWidgetVisible(button)
+        self.app.processEvents()
+        self.touch(button, hold=75)
+        self.assertEqual(self.server.send_command.call_args_list,
+                         [call(pc, name, "all_pcs") for pc in self.tabs.tab_contents])
+
+    self.server.reset_mock()
+    with patch("tab.QMenu.exec_", choose):
+      self.touch(self.tab.set_account_btn, hold=75)
+    self.assertEqual(self.server.request_account.call_args_list,
+                     [call(pc) for pc in self.tabs.tab_contents])
+    self.server.send_command.assert_not_called()
+
+    self.server.reset_mock()
+    state = self.tab.run_btn.isChecked()
+    with patch("tab.QMenu.exec_", return_value=None) as menu:
+      self.touch(self.tab.run_btn, hold=75)
+    menu.assert_called_once()
+    self.assertEqual(self.tab.run_btn.isChecked(), state)
+    self.server.set_status.assert_not_called()
+
+  def test_long_press_move_or_disable_cancels_and_desktop_is_unchanged(self):
+    self.prepare_touch()
+    self.window.long_press.HOLD_MS = 50
+    button = self.tab.button_widgets["사냥"]
+    self.tab.button_scroll.ensureWidgetVisible(button)
+    self.app.processEvents()
+    center = button.rect().center()
+    with patch("tab.QMenu.exec_", return_value=None) as menu:
+      QTest.mousePress(button, Qt.LeftButton, pos=center)
+      QTest.qWait(75)
+      moved = center + QPoint(self.app.startDragDistance() + 10, 0)
+      self.app.sendEvent(button, QMouseEvent(
+        QEvent.MouseMove, QPointF(moved), QPointF(button.mapToGlobal(moved)),
+        Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+      QTest.mouseRelease(button, Qt.LeftButton, pos=center)
+      QTest.mousePress(button, Qt.LeftButton, pos=center)
+      button.setEnabled(False)
+      button.setEnabled(True)
+      QTest.mouseRelease(button, Qt.LeftButton, pos=center)
+      menu.assert_not_called()
+      self.server.send_command.assert_not_called()
+
+      # 기존 우클릭의 컨텍스트 메뉴 이벤트는 그대로 통과한다.
+      self.app.sendEvent(button, QContextMenuEvent(
+        QContextMenuEvent.Mouse, center, button.mapToGlobal(center)))
+      menu.assert_called_once()
+      self.server.send_command.assert_not_called()
+      menu.reset_mock()
+
+      self.window.set_mobile_mode(False)
+      self.app.processEvents()
+      self.touch(button, hold=75)
+      menu.assert_not_called()
+      self.server.send_command.assert_called_once_with("PC01", "사냥", "button")
+
+  def test_long_press_error_history_uses_existing_resolution(self):
+    self.prepare_touch()
+    self.window.long_press.HOLD_MS = 50
+    self.tab.show_errors([self.record])
+    tree = self.tab.tree_widget
+    pos = tree.visualItemRect(self.tab.rowId["A"]).center()
+    pos.setX(tree.columnViewportPosition(3) + tree.columnWidth(3) // 2)
+    with patch("activity.QMenu.exec_", lambda menu, point: menu.actions()[0]):
+      self.touch(tree.viewport(), pos, hold=75)
+    self.server.resolve_error.assert_called_once_with("PC01", self.record[0], self.record[6], True)
+    self.server.reset_mock()
+
+    self.tab.open_activity()
+    self.app.processEvents()
+    view = self.tab.activity.view
+    pos = view.visualRect(self.tab.activity.model.index(0, 3)).center()
+    with patch("activity.QMenu.exec_", lambda menu, point: menu.actions()[0]):
+      self.touch(view.viewport(), pos, hold=75)
+    self.server.resolve_error.assert_called_once_with("PC01", self.record[0], self.record[6], True)
+    self.tab.activity_dialog.reject()
+
+  def test_long_press_subgroup_command_preserves_dropdown(self):
+    self.prepare_touch()
+    self.window.long_press.HOLD_MS = 50
+    group = self.tab.button_group_widgets["격전의섬60레벨"]
+    button = self.tab.button_widgets["격전의섬60레벨"]
+    self.tab.button_scroll.ensureWidgetVisible(group)
+    self.app.processEvents()
+    group.menu().popup(group.mapToGlobal(group.rect().bottomLeft()))
+    self.app.processEvents()
+    self.assertTrue(button.isVisible())
+    with patch("tab.QMenu.exec_", return_value=None) as menu:
+      self.touch(button, hold=75)
+      menu.assert_called_once()
+    self.server.send_command.assert_not_called()
+    self.assertTrue(group.menu().isVisible())
+    self.touch(button)
+    self.server.send_command.assert_called_once_with("PC01", "격전의섬60레벨", "button")
+    self.assertFalse(group.menu().isVisible())
 
   def test_roundtrip_preserves_widgets_selection_running_and_desktop_layout(self):
     tab = self.tab
