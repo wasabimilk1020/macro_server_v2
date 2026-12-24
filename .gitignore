@@ -7,3 +7,6 @@ execution_history.db
 
 __pycache__/
 *.pyc
+
+dungeon_schedule.json
+dungeon_schedule.tmp

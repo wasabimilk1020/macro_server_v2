@@ -32,6 +32,7 @@ class GuiServer:
       "set_buttons": self.set_buttons,
       "set_selection": server.set_selection,
       "set_time": server.set_time,
+      "set_dungeon_schedule": server.set_dungeon_schedule,
       "set_status_interval": server.set_status_interval,
       "set_status": server.set_status,
       "load_diamonds": server.load_diamonds,
@@ -72,7 +73,7 @@ class GuiServer:
     action, args = json.loads(line)
     if not isinstance(args, list) or action not in self.actions:
       raise ValueError("지원하지 않는 GUI 요청")
-    if action not in ("set_alerts", "set_time", "load_diamonds", "load_history", "delete_history"):
+    if action not in ("set_alerts", "set_time", "set_dungeon_schedule", "load_diamonds", "load_history", "delete_history"):
       if not args or args[0] not in self.server.buttons_by_pc:
         raise ValueError("등록되지 않은 PC")
     self.actions[action](*args)

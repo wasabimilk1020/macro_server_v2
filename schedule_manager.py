@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 import gevent
 import schedule
 
-from shared import ROUTINES, STATUS_MINUTES
+from shared import DUNGEON_SLOTS, ROUTINES, STATUS_MINUTES
 
 
 class Scheduler(schedule.Scheduler):
@@ -35,7 +35,7 @@ class Scheduler(schedule.Scheduler):
       self.worker.kill(block=False)
       self.worker = None
 
-  def set_time(self, available_buttons):
+  def set_time(self, available_buttons, dungeon_groups=()):
     self.clear("routine")
     minutes = [random.randint(10, 50) for _ in range(5)]
     rows = []
@@ -45,7 +45,9 @@ class Scheduler(schedule.Scheduler):
         at = f"{hour}:{random.choice(minutes):02d}"
         times.append(at)
         button = title.split()[-1]
-        if button in available_buttons:
+        dungeon = DUNGEON_SLOTS.get(button)
+        available = dungeon in dungeon_groups if dungeon else button in available_buttons
+        if available:
           self.every().day.at(at).do(self._dispatch, button, "schedule").tag("routine")
         else:
           logging.warning("스케줄 등록 제외: 없는 버튼 %s", button)

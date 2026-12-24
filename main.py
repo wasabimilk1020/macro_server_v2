@@ -30,6 +30,7 @@ class GuiBridge(QObject):
       "task_finished": self.tabs.stop_animation,
       "captured_image": self.tabs.image_layout,
       "schedule_times": window.schedule_table.set_time,
+      "dungeon_schedule": self.show_dungeon_schedule,
       "status_interval": lambda pc, minutes: self.tabs.tab_contents[pc].show_interval(minutes),
       "status_schedule": self.show_status_schedule,
       "diamond_changed": diamonds.refresh,
@@ -57,11 +58,17 @@ class GuiBridge(QObject):
 
     self.history.alert_btn.clicked.connect(server.set_alerts)
     window.schedule_table.set_headers([[title for title, _ in group] for group in ROUTINES])
+    window.schedule_table.dungeon_requested.connect(server.set_dungeon_schedule)
     window.schedule_set_btn.clicked.connect(lambda: server.set_time())
     diamonds.records_requested.connect(server.load_diamonds)
     diamonds.game_server_requested.connect(server.set_game_server)
     self.history.records_requested.connect(server.load_history)
     self.history.delete_requested.connect(server.delete_history)
+
+  def show_dungeon_schedule(self, state):
+    self.window.schedule_table.set_dungeons(state)
+    for tab in self.tabs.tab_contents.values():
+      tab.activity.set_dungeon_schedule(state["selected"])
 
   def show_errors(self, records):
     for pc, tab in self.tabs.tab_contents.items():
@@ -78,9 +85,8 @@ class GuiBridge(QObject):
       for button in state["running"].get(pc, []):
         tab.start_animation(button)
     table = self.window.schedule_table
-    for row in table.tables:
-      row.clearContents()
     table.set_time(state["times"])
+    self.show_dungeon_schedule(state["dungeon_schedule"])
     self.window.diamond_status.refresh()
     self.history.refresh()
 

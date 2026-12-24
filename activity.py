@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import (
   QVBoxLayout, QWidget
 )
 
-from shared import ROUTINES
+from shared import DUNGEON_DEFAULTS, DUNGEON_SLOTS, ROUTINES
 from utils import BUNDLE_GROUP
 from storage import FAILURE_RESULTS, RESULT_LABELS, STATUS_BUTTON
 
@@ -66,6 +66,7 @@ class ActivityPanel(QWidget):
     super().__init__(tab)
     self.tab = tab
     self.records = []
+    self.dungeon_schedule = DUNGEON_DEFAULTS.copy()
     self.day = date.today()
     self.character = None
     self.button = None
@@ -157,6 +158,11 @@ class ActivityPanel(QWidget):
     self.update_tree()
     self.render()
 
+  def set_dungeon_schedule(self, selected):
+    self.dungeon_schedule = selected.copy()
+    self.update_tree()
+    self.render()
+
   def update_tree(self):
     tab = self.tab
     configured = {
@@ -166,6 +172,7 @@ class ActivityPanel(QWidget):
     bundles = tab.buttonsFromJson.get(BUNDLE_GROUP, {})
     buttons = []
     for name in ROUTINE_NAMES:
+      name = self.dungeon_schedule.get(DUNGEON_SLOTS.get(name), name)
       commands = bundles[name]["commands"] if name in bundles else (name,)
       for command in commands:
         if command in configured and command not in buttons:

@@ -13,7 +13,10 @@ from gevent.event import Event
 from socketio import Server, WSGIApp
 
 import utils
-from shared import GUI_PORT, MAX_STATUS_MINUTES, PC_COUNT, STATUS_MINUTES
+from shared import (
+  DUNGEON_SLOTS, GUI_PORT, MAX_STATUS_MINUTES, PC_COUNT, STATUS_MINUTES,
+  dungeon_options, load_dungeon_schedule, save_dungeon_schedule
+)
 from gui_server import GuiServer
 from schedule_manager import Scheduler
 from storage import DiamondStore, ExecutionStore, STATUS_BUTTON
@@ -44,6 +47,8 @@ class WebSocketServer:
 
     self.interval_file = Path(data_dir) / "status_intervals.json"
     self.load_status_intervals()
+    self.dungeon_schedule_file = Path(data_dir) / "dungeon_schedule.json"
+    self.dungeon_schedule = load_dungeon_schedule(self.dungeon_schedule_file)
 
     # 이벤트 핸들러 등록
     self.sio.on('connect', self.connect)
@@ -73,6 +78,8 @@ class WebSocketServer:
       name: tuple(config["commands"])
       for name, config in groups.get(utils.BUNDLE_GROUP, {}).items()
     }
+    if hasattr(self, "dungeon_schedule"):
+      self.notify("dungeon_schedule", self.dungeon_schedule_state())
 
   def set_selection(self, pc_id, names):
     if pc_id in self.characters_by_pc:
@@ -89,7 +96,29 @@ class WebSocketServer:
       "times": self.scheduler.times,
       "status": self.scheduler.status,
       "intervals": self.scheduler.intervals.copy(),
+      "dungeon_schedule": self.dungeon_schedule_state(),
     }
+
+  def dungeon_schedule_state(self):
+    return {"options": dungeon_options(self.buttons_by_pc), "selected": self.dungeon_schedule.copy()}
+
+  def set_dungeon_schedule(self, group, command):
+    state = self.dungeon_schedule_state()
+    if not isinstance(group, str) or not isinstance(command, str) or command not in state["options"].get(group, {}):
+      self.notify("dungeon_schedule", state)
+      self.notify("request_failed", "모든 PC에 등록된 던전만 예약할 수 있습니다.")
+      return
+    if self.dungeon_schedule[group] != command:
+      selected = {**self.dungeon_schedule, group: command}
+      try:
+        save_dungeon_schedule(self.dungeon_schedule_file, selected)
+      except OSError:
+        utils.logging.exception("던전 예약 설정 저장 실패: %s", group)
+        self.notify("dungeon_schedule", state)
+        self.notify("request_failed", "던전 예약 설정을 저장하지 못했습니다.")
+        return
+      self.dungeon_schedule = selected
+    self.notify("dungeon_schedule", self.dungeon_schedule_state())
 
   def load_status_intervals(self):
     try:
@@ -132,9 +161,16 @@ class WebSocketServer:
   def set_time(self):
     available = {name for buttons in self.buttons_by_pc.values() for name in buttons}
     available.update(name for bundles in self.bundles_by_pc.values() for name in bundles)
-    self.scheduler.set_time(available)
+    options = dungeon_options(self.buttons_by_pc)
+    self.scheduler.set_time(available, {group for group, commands in options.items() if commands})
 
   def run_scheduled(self, button, source, pc_id=None):
+    dungeon = DUNGEON_SLOTS.get(button) if source == "schedule" else None
+    if dungeon:
+      button = self.dungeon_schedule[dungeon]
+      if button not in dungeon_options(self.buttons_by_pc)[dungeon]:
+        utils.logging.warning("던전 예약 실행 생략: 모든 PC에 등록되지 않은 버튼 %s", button)
+        return
     targets = (pc_id,) if pc_id is not None else self.buttons_by_pc
     for pc in targets:
       if (button == "status_check_button" or button in self.buttons_by_pc[pc]

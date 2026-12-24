@@ -114,6 +114,7 @@ class GuiClient(QObject):
   set_status_interval = partialmethod(send, "set_status_interval")
   set_status = partialmethod(send, "set_status")
   set_time = partialmethod(send, "set_time")
+  set_dungeon_schedule = partialmethod(send, "set_dungeon_schedule")
   load_diamonds = partialmethod(send, "load_diamonds")
   set_game_server = partialmethod(send, "set_game_server")
   delete_history = partialmethod(send, "delete_history")

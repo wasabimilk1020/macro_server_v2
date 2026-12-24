@@ -54,6 +54,43 @@ class ServerCoreTest(unittest.TestCase):
     self.assertTrue(worker.dead)
     self.assertFalse(self.ws.scheduler.jobs)
 
+  def test_dungeon_selection_dispatches_same_command_with_each_pc_coordinates(self):
+    group = "파괴된성채"
+    default = group + "60레벨"
+    selected = group + "70레벨"
+    config = {"x": 10, "y": 20, "xRange": 3, "yRange": 4, "charging": 5, "subgroup": group}
+    for pc, x in (("PC01", 10), ("PC02", 77)):
+      self.ws.set_buttons(pc, {"던전": {
+        default: dict(config, display_name="60레벨"),
+        selected: dict(config, x=x, display_name="70레벨"),
+      }})
+    self.ws.connect("sid2", {"QUERY_STRING": "computer_id=PC02"})
+    self.ws.revAccount("sid2", {"C": 21})
+    self.ws.set_time()
+    job, = [j for j in self.ws.scheduler.get_jobs("routine") if j.at_time.hour == 13]
+    times = self.ws.scheduler.times
+    self.ws.set_dungeon_schedule(group, selected)
+    self.assertIs(self.ws.scheduler.times, times)
+    self.assertIn(job, self.ws.scheduler.get_jobs("routine"))
+    self.emit.reset_mock()
+    job.run()
+    self.assertEqual(self.emit.call_count, 2)
+    self.emit.assert_any_call("button_schedule", {
+      selected: [10, 20, 3, 4, 5], "character_list": {"A": 11, "B": 12}
+    }, to="sid1")
+    self.emit.assert_any_call("button_schedule", {
+      selected: [77, 20, 3, 4, 5], "character_list": {"C": 21}
+    }, to="sid2")
+    restored = self.make_server()
+    self.assertEqual(restored.gui_snapshot()["dungeon_schedule"]["selected"][group], selected)
+    self.ws.set_dungeon_schedule(group, group + "999레벨")
+    self.assertEqual(self.ws.dungeon_schedule[group], selected)
+    self.ws.set_buttons("PC02", {"던전": {default: config}})
+    self.emit.reset_mock()
+    with self.assertLogs(level="WARNING"):
+      job.run()
+    self.emit.assert_not_called()
+
   def test_scheduled_commands_use_latest_settings_and_connected_pcs(self):
     self.ws.connect("sid2", {"QUERY_STRING": "computer_id=PC02"})
     self.ws.revAccount("sid2", {"C": 21})
