@@ -208,7 +208,8 @@ class TabContents(QWidget):
     self.button_columns = columns if enabled else 8
     tree = self.tree_widget
     if enabled:
-      self.desktop_section_sizes = self.sections.sizes()
+      # 숨겨진 탭의 실제 높이 대신 QSplitter의 저장된 배치 상태를 보존한다.
+      self.desktop_section_state = self.sections.saveState()
       self.desktop_columns = {
         tree.headerItem().text(c): tree.columnWidth(c) for c in range(tree.columnCount())
       }
@@ -249,7 +250,6 @@ class TabContents(QWidget):
         tree.setColumnWidth(col, self.desktop_columns.get(
           name, max(78, tree.fontMetrics().horizontalAdvance(name) + 24)
         ))
-      self.sections.setSizes(self.desktop_section_sizes)
     self.sync_result_columns()
     self.mobile_toolbar.setVisible(enabled)
     self.activity.set_mobile_mode(enabled)
@@ -273,6 +273,8 @@ class TabContents(QWidget):
         grid.addWidget(widget, i // grid_columns, i % grid_columns)
       grid.setSpacing(8 if enabled else 3)
     self.apply_button_sizes()
+    if not enabled:
+      self.sections.restoreState(self.desktop_section_state)
 
   def columns_for_grid(self, grid):
     if self.mobile_mode and self.button_columns == 3 and grid is self.setting_grid_layout:

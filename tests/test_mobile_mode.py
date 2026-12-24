@@ -129,6 +129,63 @@ class MobileModeTest(unittest.TestCase):
     self.server.set_selection.assert_not_called()
     tab.stop_all_animations()
 
+  def test_desktop_sections_restore_for_unvisited_and_custom_sized_tabs(self):
+    window = self.window
+    container = self.tabs.tab_container
+
+    def layout_state(tab):
+      return (tab.sections.sizes(), tab.button_scroll.verticalScrollBar().maximum())
+
+    def visit(index):
+      container.setCurrentIndex(index)
+      self.app.processEvents()
+      self.app.processEvents()
+      return container.widget(index)
+
+    self.assertEqual(container.currentIndex(), 0)
+    # 아직 한 번도 표시되지 않은 PC 탭은 실제 높이가 작지만 초기 배치는 동일하다.
+    initial = layout_state(self.tab)
+    initial_state = self.tab.sections.saveState()
+
+    self.enter_mobile()
+    window.showNormal()
+    window.resize(1080, 1920)
+    self.app.processEvents()
+    for index in (1, 2, 4, 7):
+      visit(index)
+
+    window.set_mobile_mode(False)
+    self.app.processEvents()
+    self.assertEqual(container.currentIndex(), 7)
+    for index in range(container.count()):
+      tab = visit(index)
+      with self.subTest(pc=tab.tab_name):
+        self.assertEqual(tab.sections.saveState(), initial_state)
+        self.assertEqual(layout_state(tab), initial)
+
+    # 일반 모드에서 서로 다르게 조절한 탭별 크기도 다음 전환에서 보존한다.
+    expected = {}
+    for index in range(container.count()):
+      tab = visit(index)
+      if index in (1, 4):
+        tab.sections.setSizes([210 + index * 5, 165, 360])
+        self.app.processEvents()
+      expected[index] = (tab.sections.saveState(), layout_state(tab))
+    visit(2)
+    self.enter_mobile(720)
+    window.showNormal()
+    window.resize(720, 1280)
+    self.app.processEvents()
+    for index in (7, 0, 4):
+      visit(index)
+    window.set_mobile_mode(False)
+    self.app.processEvents()
+    self.assertEqual(container.currentIndex(), 4)
+    for index in range(container.count()):
+      tab = visit(index)
+      with self.subTest(custom_pc=tab.tab_name):
+        self.assertEqual((tab.sections.saveState(), layout_state(tab)), expected[index])
+
   def test_pc_tabs_keep_equal_width_after_routine_status_updates(self):
     window = self.window
     container = self.tabs.tab_container
