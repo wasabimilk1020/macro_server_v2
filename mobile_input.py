@@ -1,11 +1,11 @@
 from PyQt5 import sip
-from PyQt5.QtCore import QObject, QElapsedTimer, QEvent, QPointF, Qt
+from PyQt5.QtCore import QObject, QElapsedTimer, QEvent, QPointF, QTimer, Qt
 from PyQt5.QtGui import QMouseEvent
 from PyQt5.QtWidgets import QApplication, QAbstractItemView, QPushButton, QWidget
 
 
 class MobileLongPress(QObject):
-  HOLD_MS = 600
+  HOLD_MS = 1000
 
   def __init__(self, window):
     super().__init__(window)
@@ -15,6 +15,11 @@ class MobileLongPress(QObject):
     self.menu_owner = None
     self.replaying = False
     self.timer = QElapsedTimer()
+    self.hold_timer = QTimer(self)
+    self.hold_timer.setSingleShot(True)
+    self.hold_timer.setTimerType(Qt.PreciseTimer)
+    self.hold_timer.timeout.connect(self.open_held_menu)
+    self.ignore_release = False
 
   def set_enabled(self, enabled):
     if self.enabled == enabled:
@@ -24,6 +29,7 @@ class MobileLongPress(QObject):
       QApplication.instance().installEventFilter(self)
     else:
       self.clear()
+      self.ignore_release = False
       QApplication.instance().removeEventFilter(self)
 
   def context_owner(self, widget):
@@ -45,6 +51,7 @@ class MobileLongPress(QObject):
     return None
 
   def cancel(self):
+    self.hold_timer.stop()
     self.cancelled = True
     if isinstance(self.target, QPushButton) and not sip.isdeleted(self.target):
       self.target.setDown(False)
@@ -55,10 +62,38 @@ class MobileLongPress(QObject):
     self.target = None
     self.menu_owner = None
 
+  def open_held_menu(self):
+    target, owner = self.target, self.menu_owner
+    if target is None or self.cancelled:
+      return
+    if (sip.isdeleted(target) or sip.isdeleted(owner)
+        or not target.isVisible() or not target.isEnabled()):
+      self.cancel()
+      return
+    pos = target.mapFromGlobal(self.start_pos)
+    self.clear()
+    # 메뉴의 중첩 이벤트 루프에서 최초 터치의 release를 먼저 차단한다.
+    self.ignore_release = True
+    owner.customContextMenuRequested.emit(pos)
+
   def eventFilter(self, watched, event):
     if not self.enabled or self.replaying:
       return False
     kind = event.type()
+
+    # QWindow의 원래 마우스 처리는 유지하고 위젯으로 전달된 이벤트만 처리한다.
+    if kind in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick,
+                QEvent.MouseButtonRelease, QEvent.MouseMove):
+      if not isinstance(watched, QWidget):
+        return False
+      if self.ignore_release:
+        if kind == QEvent.MouseMove:
+          if event.buttons() & Qt.LeftButton:
+            return True
+        elif event.button() == Qt.LeftButton:
+          self.ignore_release = False
+          if kind == QEvent.MouseButtonRelease:
+            return True
 
     if kind in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
       if event.button() != Qt.LeftButton:
@@ -76,6 +111,7 @@ class MobileLongPress(QObject):
       self.modifiers = event.modifiers()
       self.cancelled = False
       self.timer.start()
+      self.hold_timer.start(self.HOLD_MS)
       if isinstance(watched, QPushButton):
         watched.setDown(True)
       return True
@@ -113,7 +149,7 @@ class MobileLongPress(QObject):
       return True
 
     if held:
-      # 손을 뗀 뒤 메뉴를 열어 같은 터치가 메뉴 항목을 선택하지 않도록 한다.
+      # 타이머보다 release가 먼저 처리된 경우에도 일반 클릭으로 바뀌지 않도록 한다.
       owner.customContextMenuRequested.emit(target.mapFromGlobal(start))
     else:
       # 짧은 터치는 Qt의 기존 클릭/선택 동작을 그대로 사용한다.

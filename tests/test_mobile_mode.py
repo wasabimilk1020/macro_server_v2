@@ -76,22 +76,76 @@ class MobileModeTest(unittest.TestCase):
     self.server.send_command.assert_called_once_with("PC01", "우편", "button")
     self.server.reset_mock()
 
-    # 실제 메뉴를 열고 아무 항목도 선택하지 않은 상태로 닫는다.
-    labels = []
-    def dismiss():
+    # 실제 메뉴가 release 이전에 열리고, 메뉴 위에서 release해도 선택되지 않는다.
+    observed = {}
+    self.assertEqual(self.window.long_press.HOLD_MS, 1000)
+    window_handle = self.window.windowHandle()
+    button_pos = window_handle.mapFromGlobal(button.mapToGlobal(button.rect().center()))
+
+    def before_threshold():
+      observed["early_popup"] = self.app.activePopupWidget()
+      observed["early_commands"] = self.server.send_command.call_count
+
+    def release_on_menu():
       popup = self.app.activePopupWidget()
-      if popup is not None:
-        labels.extend(a.text() for a in popup.actions())
+      observed["labels"] = [a.text() for a in popup.actions()] if popup else []
+      if popup is None:
+        QTest.mouseRelease(window_handle, Qt.LeftButton, pos=button_pos)
+        return
+      popup_handle = popup.windowHandle()
+      pos = popup.actionGeometry(popup.actions()[0]).center()
+      pos = popup_handle.mapFromGlobal(popup.mapToGlobal(pos))
+      QTest.mouseMove(popup_handle, pos)
+      QTest.mouseRelease(popup_handle, Qt.LeftButton, pos=pos)
+      observed["visible_after_release"] = popup.isVisible()
+      observed["commands_after_release"] = self.server.send_command.call_count
+      # 별도의 터치로만 메뉴 항목을 실행할 수 있다.
+      QTest.mouseClick(popup_handle, Qt.LeftButton, pos=pos)
+      if popup.isVisible():
         popup.close()
 
-    QTest.mousePress(button, Qt.LeftButton)
-    QTest.qWait(self.window.long_press.HOLD_MS + 30)
-    self.server.send_command.assert_not_called()
-    QTimer.singleShot(40, dismiss)
-    QTest.mouseRelease(button, Qt.LeftButton)
-    self.assertIn("우편 실행", labels)
-    self.server.send_command.assert_not_called()
+    QTest.mousePress(window_handle, Qt.LeftButton, pos=button_pos)
+    QTimer.singleShot(700, before_threshold)
+    QTimer.singleShot(1150, release_on_menu)
+    QTest.qWait(1250)
+    self.assertIsNone(observed["early_popup"])
+    self.assertEqual(observed["early_commands"], 0)
+    self.assertIn("우편 실행", observed["labels"])
+    self.assertTrue(observed["visible_after_release"])
+    self.assertEqual(observed["commands_after_release"], 0)
     self.assertFalse(button.isDown())
+    self.assertEqual(self.server.send_command.call_args_list,
+                     [call(pc, "우편", "all_pcs") for pc in self.tabs.tab_contents])
+    self.server.reset_mock()
+    self.touch(button)
+    self.server.send_command.assert_called_once_with("PC01", "우편", "button")
+
+  def test_long_press_release_outside_menu_is_ignored(self):
+    self.prepare_touch()
+    self.window.long_press.HOLD_MS = 50
+    button = self.tab.button_widgets["우편"]
+    self.tab.button_scroll.ensureWidgetVisible(button)
+    self.app.processEvents()
+    observed = {}
+
+    def release_and_dismiss():
+      popup = self.app.activePopupWidget()
+      observed["opened"] = popup is not None
+      # 메뉴 밖 위치로 움직이고 손을 떼도 원래 버튼이 실행되지 않는다.
+      point = QPoint(-10, -10)
+      if popup is not None:
+        QTest.mouseRelease(popup, Qt.LeftButton, pos=point)
+        observed["visible_after_release"] = popup.isVisible()
+        popup.close()
+      else:
+        QTest.mouseRelease(button, Qt.LeftButton)
+
+    QTest.mousePress(button, Qt.LeftButton)
+    QTimer.singleShot(100, release_and_dismiss)
+    QTest.qWait(150)
+    self.assertTrue(observed["opened"])
+    self.assertTrue(observed["visible_after_release"])
+    self.server.send_command.assert_not_called()
     self.touch(button)
     self.server.send_command.assert_called_once_with("PC01", "우편", "button")
 
@@ -136,15 +190,16 @@ class MobileModeTest(unittest.TestCase):
     center = button.rect().center()
     with patch("tab.QMenu.exec_", return_value=None) as menu:
       QTest.mousePress(button, Qt.LeftButton, pos=center)
-      QTest.qWait(75)
       moved = center + QPoint(self.app.startDragDistance() + 10, 0)
       self.app.sendEvent(button, QMouseEvent(
         QEvent.MouseMove, QPointF(moved), QPointF(button.mapToGlobal(moved)),
         Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+      QTest.qWait(75)
       QTest.mouseRelease(button, Qt.LeftButton, pos=center)
       QTest.mousePress(button, Qt.LeftButton, pos=center)
       button.setEnabled(False)
       button.setEnabled(True)
+      QTest.qWait(75)
       QTest.mouseRelease(button, Qt.LeftButton, pos=center)
       menu.assert_not_called()
       self.server.send_command.assert_not_called()
