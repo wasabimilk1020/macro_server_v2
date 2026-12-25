@@ -564,13 +564,6 @@
             "yRange": 0,
             "charging": 0
         },
-        "희귀": {
-            "x": 15,
-            "y": 25,
-            "xRange": 40,
-            "yRange": 40,
-            "charging": 0
-        },
         "40M": {
             "x": 15,
             "y": 25,
@@ -613,6 +606,13 @@
             "yRange": 40,
             "charging": 0
         },
+        "다이아": {
+            "x": 15,
+            "y": 25,
+            "xRange": 40,
+            "yRange": 40,
+            "charging": 0
+        },
         "고급분해ON": {
             "x": 0,
             "y": 0,
@@ -627,11 +627,18 @@
             "yRange": 0,
             "charging": 0
         },
-        "다이아": {
-            "x": 15,
-            "y": 25,
-            "xRange": 40,
-            "yRange": 40,
+        "힐ON": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "힐OFF": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
             "charging": 0
         },
         "게임실행": {
@@ -676,21 +683,14 @@
             "yRange": 0,
             "charging": 0
         },
-        "힐ON": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
+        "희귀분해ON": {
+            "x": 15,
+            "y": 25,
+            "xRange": 40,
+            "yRange": 40,
             "charging": 0
         },
-        "힐OFF": {
-            "x": 0,
-            "y": 0,
-            "xRange": 0,
-            "yRange": 0,
-            "charging": 0
-        },
-        "실행광고": {
+        "희귀분해OFF": {
             "x": 0,
             "y": 0,
             "xRange": 0,
@@ -705,6 +705,13 @@
             "charging": 0
         },
         "스캔OFF": {
+            "x": 0,
+            "y": 0,
+            "xRange": 0,
+            "yRange": 0,
+            "charging": 0
+        },
+        "실행광고": {
             "x": 0,
             "y": 0,
             "xRange": 0,
