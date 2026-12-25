@@ -2,7 +2,7 @@ import json
 from PyQt5.QtWidgets import (
   QWidget, QVBoxLayout, QTableWidget, QTableWidgetItem, QPushButton, QHBoxLayout, QLabel, QGroupBox, QMessageBox
 )
-from PyQt5.QtCore import pyqtSlot
+from PyQt5.QtCore import Qt, QSignalBlocker, pyqtSlot
 import utils
 
 class JsonEditor(QWidget):
@@ -141,7 +141,13 @@ class JsonEditor(QWidget):
       table.setItem(row, 2, QTableWidgetItem(str(item.get("y", 0))))
       table.setItem(row, 3, QTableWidgetItem(str(item.get("xRange", 0))))
       table.setItem(row, 4, QTableWidgetItem(str(item.get("yRange", 0))))
-      table.setItem(row, 5, QTableWidgetItem(str(item.get("charging", 0))))
+      value_item = QTableWidgetItem(str(item.get("charging", 0)))
+      if button_name == utils.RARE_ON:
+        value_item.setToolTip("희귀분해 조건 값: 1=조건 1, 2=조건 2, 4=조건 3 (합산 가능)")
+      elif button_name == utils.RARE_OFF:
+        value_item.setToolTip("모든 희귀분해 조건 OFF (0)")
+        value_item.setFlags(value_item.flags() & ~Qt.ItemIsEditable)
+      table.setItem(row, 5, value_item)
       table.setItem(row, 6, QTableWidgetItem(item.get("subgroup", "")))
       table.setItem(row, 7, QTableWidgetItem(item.get("display_name", "")))
 
@@ -189,6 +195,32 @@ class JsonEditor(QWidget):
     else:
       print(f"Tab {target_tab_name} does not exist.")
 
+  def save_rare_options(self, mask):
+    """다른 JSON 설정 및 편집 중인 값을 저장하지 않고 조건만 변경한다."""
+    mask = utils.rare_condition_mask(mask)
+    saved = utils.load_button_json(self.json_file)
+    group = next((g for g in utils.COMMAND_GROUPS if utils.RARE_ON in saved.get(g, {})), None)
+    current = self.tab_content.buttonsFromJson
+    if group is None or utils.RARE_ON not in current.get(group, {}):
+      raise ValueError("희귀분해ON 버튼을 찾을 수 없습니다.")
+    saved[group][utils.RARE_ON]["charging"] = mask
+    utils.write_json(self.json_file, saved)
+
+    current[group][utils.RARE_ON]["charging"] = mask
+    table = self.tables.get((self.tab_name, group))
+    if table is not None:
+      with QSignalBlocker(table):
+        for row in range(table.rowCount()):
+          if table.item(row, 0) and table.item(row, 0).text() == utils.RARE_ON:
+            item = table.item(row, 5)
+            if item is None:
+              table.setItem(row, 5, QTableWidgetItem(str(mask)))
+            else:
+              item.setText(str(mask))
+            break
+    self.tab_content.update_rare_tooltip()
+    self.tab_content.buttons_changed.emit(self.tab_name, current)
+
   def save_json(self, all_tabs=False):
     """현재 탭 또는 전체 탭의 JSON 데이터를 저장."""
     data_to_save = {}
@@ -220,6 +252,10 @@ class JsonEditor(QWidget):
             "yRange": int(table.item(row, 4).text()) if table.item(row, 4) else 0,
             "charging": int(table.item(row, 5).text()) if table.item(row, 5) else 0,
           }
+          if button_name == utils.RARE_ON:
+            utils.rare_condition_mask(data_to_save[category][button_name]["charging"])
+          elif button_name == utils.RARE_OFF:
+            data_to_save[category][button_name]["charging"] = 0
           subgroup = table.item(row, 6).text().strip() if table.item(row, 6) else ""
           if subgroup:
             data_to_save[category][button_name]["subgroup"] = subgroup

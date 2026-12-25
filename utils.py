@@ -14,6 +14,15 @@ BUNDLE_GROUP = "묶음"
 NON_QUEUE_COMMANDS = {"재시작", "게임실행", "CODE", "로그삭제"}
 RESERVED_BUNDLE_NAMES = NON_QUEUE_COMMANDS | {"ON", "OFF", "Set Account", "reset"}
 MORNING_COMMANDS = ("데일리", "혈맹", "상점")
+RARE_ON = "희귀분해ON"
+RARE_OFF = "희귀분해OFF"
+RARE_CONDITIONS = (1, 2, 4)
+
+
+def rare_condition_mask(value):
+  if type(value) is not int or not 1 <= value <= sum(RARE_CONDITIONS):
+    raise ValueError("희귀분해ON 조건 값은 1~7이어야 합니다.")
+  return value
 
 
 def normalize_button_data(data):
@@ -45,6 +54,14 @@ def normalize_button_data(data):
         raise ValueError(f"잘못된 버튼 설정: {name}")
       seen_names.add(name)
       result[group][name] = config.copy()
+      if group in COMMAND_GROUPS and name == RARE_ON:
+        value = config.get("charging", 0)
+        # 기존 희귀분해ON은 별도 조건 없이 값이 0이었다. 기본 조건은 1로 설정한다.
+        if type(value) is int and value == 0:
+          value = 1
+        result[group][name]["charging"] = rare_condition_mask(value)
+      elif group in COMMAND_GROUPS and name == RARE_OFF:
+        result[group][name]["charging"] = 0
       if "subgroup" in config:
         if not isinstance(config["subgroup"], str):
           raise ValueError(f"잘못된 하위 그룹: {name}")

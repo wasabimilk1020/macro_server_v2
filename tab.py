@@ -2,7 +2,8 @@ from PyQt5.QtWidgets import (
   QWidget, QLabel, QVBoxLayout, QHBoxLayout, QTreeWidget,
   QTreeWidgetItem, QTabWidget, QTabBar, QHeaderView, QMenu, QPushButton,
   QMainWindow, QGroupBox, QLineEdit, QGridLayout, QSpinBox, QSizePolicy,
-  QInputDialog, QMessageBox, QButtonGroup, QWidgetAction, QScrollArea, QSplitter, QBoxLayout, QDialog, QLayout
+  QInputDialog, QMessageBox, QButtonGroup, QWidgetAction, QScrollArea, QSplitter, QBoxLayout, QDialog, QLayout,
+  QCheckBox, QDialogButtonBox
 )
 from PyQt5.QtCore import QAbstractAnimation, QEvent, QSize, Qt, QVariantAnimation, QSignalBlocker, pyqtSignal
 from PyQt5.QtGui import QFont, QBrush, QPainter, QPen, QColor, QPixmap, QIcon, QMovie, QStandardItemModel
@@ -487,6 +488,7 @@ class TabContents(QWidget):
     self.create_button(self.routine_grid_layout, button_data.get("루틴", {}))
     self.create_button(self.setting_grid_layout, button_data.get("세팅", {}))
     self.create_bundle_buttons(button_data.get(utils.BUNDLE_GROUP, {}))
+    self.update_rare_tooltip()
 
     # 위에서 저장해 두었던 running_buttons의 버튼이름으로 애니메이션 다시 시작.
     for name in running_buttons:
@@ -850,6 +852,68 @@ class TabContents(QWidget):
   def set_account_fct(self):
     self.account_requested.emit(self.tab_name)
 
+  def rare_mask(self):
+    for group in utils.COMMAND_GROUPS:
+      config = self.buttonsFromJson.get(group, {}).get(utils.RARE_ON)
+      if config is not None:
+        return config["charging"]
+    return None
+
+  def rare_condition_text(self):
+    mask = self.rare_mask()
+    return ", ".join(str(i) for i, bit in enumerate(utils.RARE_CONDITIONS, 1) if mask & bit)
+
+  def update_rare_tooltip(self):
+    button = self.button_widgets.get(utils.RARE_ON)
+    if button is not None:
+      button.setToolTip(f"희귀분해 ON 조건: {self.rare_condition_text()}\n우클릭으로 조건 선택")
+
+  def choose_rare_conditions(self):
+    dialog = QDialog(self)
+    dialog.setWindowTitle("희귀분해 조건 선택")
+    layout = QVBoxLayout(dialog)
+    layout.addWidget(QLabel(f"{self.tab_name} 기준 · 조건 선택 후 저장"))
+    mask = self.rare_mask()
+    checks = []
+    for i, bit in enumerate(utils.RARE_CONDITIONS, 1):
+      check = QCheckBox(f"조건 {i}")
+      check.setChecked(bool(mask & bit))
+      layout.addWidget(check)
+      checks.append(check)
+
+    buttons = QDialogButtonBox(QDialogButtonBox.Cancel)
+    current = buttons.addButton("현재 PC 저장", QDialogButtonBox.AcceptRole)
+    all_pcs = buttons.addButton("전체 PC 저장", QDialogButtonBox.AcceptRole)
+    current.clicked.connect(lambda: dialog.done(1))
+    all_pcs.clicked.connect(lambda: dialog.done(2))
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(buttons)
+
+    def update_enabled():
+      enabled = any(check.isChecked() for check in checks)
+      current.setEnabled(enabled)
+      all_pcs.setEnabled(enabled)
+
+    for check in checks:
+      check.toggled.connect(update_enabled)
+    update_enabled()
+    choice = dialog.exec_()
+    mask = sum(bit for bit, check in zip(utils.RARE_CONDITIONS, checks) if check.isChecked())
+    dialog.deleteLater()
+    if choice not in (1, 2):
+      return
+    targets = self.tab_contents.values() if choice == 2 else (self,)
+    failed = []
+    for target in targets:
+      if target.rare_mask() is None:
+        continue
+      try:
+        target.json_editor.save_rare_options(mask)
+      except (OSError, ValueError) as e:
+        failed.append(f"{target.tab_name}: {e}")
+    if failed:
+      QMessageBox.warning(self, "조건 저장 오류", "\n".join(failed))
+
   #---컨텍스트 메뉴 (버튼 오른쪽 클릭 메뉴 및 동작)
   def show_context_menu(self, position):
     clicked_button = self.sender()  # 이벤트를 보낸 버튼
@@ -867,6 +931,9 @@ class TabContents(QWidget):
       menu.setStyleSheet("QMenu::item { padding: 12px 18px; }")
     # 메뉴 항목 추가
     action1 = menu.addAction(f"{button_name} 실행")
+    conditions = None
+    if button_name in (utils.RARE_ON, utils.RARE_OFF) and self.rare_mask() is not None:
+      conditions = menu.addAction(f"조건 선택... (현재: {self.rare_condition_text()})")
 
     # 클릭된 버튼의 위치를 전역 좌표로 변환
     global_position = clicked_button.mapToGlobal(position)  #오른쪽 클릭 했을 때 메뉴가 나오는 마우스 좌표
@@ -876,7 +943,9 @@ class TabContents(QWidget):
     menu.deleteLater()
 
     # 선택된 항목 확인
-    if action == action1:
+    if conditions is not None and action == conditions:
+      self.choose_rare_conditions()
+    elif action == action1:
       for computer_id in self.tab_contents.keys():
         if button_name in self.bundle_widgets:
           target = self.tab_contents[computer_id]

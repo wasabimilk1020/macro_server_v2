@@ -688,7 +688,7 @@
             "y": 25,
             "xRange": 40,
             "yRange": 40,
-            "charging": 0
+            "charging": 1
         },
         "희귀분해OFF": {
             "x": 0,
